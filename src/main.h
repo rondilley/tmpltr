@@ -30,7 +30,6 @@
  ****/
 
 #define PROGNAME "tmpltr"
-#define MAX_ARGS_IN_FIELD 2
 #define ALARM_TIMER 1
 
 /****
@@ -50,11 +49,8 @@
 #endif
 
 #include "../include/common.h"
+#include "../include/libtmpltr.h"
 #include "util.h"
-#include "mem.h"
-#include "tmpltr.h"
-#include "match.h"
-#include "string_intern.h"
 
 /****
  *
@@ -77,7 +73,7 @@
 int main(int argc, char *argv[]);
 PRIVATE void print_version( void );
 PRIVATE void print_help( void );
-PRIVATE void cleanup( void );
+PRIVATE void cleanup( tmpltr_t *ctx );
 void ctime_prog( int signo );
 
 #endif /* MAIN_DOT_H */

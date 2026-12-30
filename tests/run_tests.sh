@@ -269,6 +269,16 @@ run_test "single_line" \
     "echo 'test line' | $TMPLTR -" \
     "expected/single_line.out"
 
+# Blank lines have an empty template, not the one of the line before them
+run_test "blank_lines" \
+    "printf 'hello world\\n\\n\\n' | $TMPLTR - | sort" \
+    "expected/blank_lines.out"
+
+# A sample that is cut still ends the line
+run_test "cut_sample_line_ending" \
+    "awk 'BEGIN { for (i = 0; i < 1500; i++) printf \"abc \"; print \"\"; print \"a b\" }' | $TMPLTR - | wc -l | tr -d ' '" \
+    "expected/cut_sample.out"
+
 # Test 21: Very long lines
 run_test "long_lines" \
     "$TMPLTR data/long_lines.log" \

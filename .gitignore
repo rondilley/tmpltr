@@ -51,6 +51,20 @@
 /src/Makefile
 /src/Makefile.in
 /tmpltr.1
+/libtmpltr.pc
+/libtool
+/m4/libtool.m4
+/m4/lt*.m4
+/src/.libs/
+/src/*.log
+/src/*.trs
 
 # Built binary
 /src/tmpltr
+/src/check_libtmpltr
+
+# Python
+__pycache__/
+/python/build/
+/python/dist/
+*.egg-info/

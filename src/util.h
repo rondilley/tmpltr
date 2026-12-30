@@ -44,22 +44,6 @@
 #endif
 
 #include "../include/common.h"
-#include "mem.h"
-
-/****
- *
- * typedefs & structs
- *
- ****/
-
-/* buffered reader that understands LF, CR+LF and CR line endings */
-typedef struct {
-  int fd;
-  int skip_lf;             /* last line ended in CR, ignore an LF that follows */
-  size_t pos;
-  size_t len;
-  char buf[65536];
-} lineReader_t;
 
 /****
  *
@@ -72,7 +56,5 @@ int open_devnull(int fd);
 int is_dir_safe(const char *dir);
 int create_pid_file(const char *filename);
 void sanitize_environment(void);
-void initLineReader(lineReader_t *reader, FILE *inFile);
-char *readLine(char *line, size_t size, lineReader_t *reader);
 
 #endif /* end of UTIL_DOT_H */

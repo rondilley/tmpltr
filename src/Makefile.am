@@ -1,6 +1,26 @@
+lib_LTLIBRARIES = libtmpltr.la
 bin_PROGRAMS = tmpltr
-tmpltr_SOURCES = main.c main.h tmpltr.c tmpltr.h parser.c parser.h parser_interface.c parser_interface.h match.c match.h mem.c mem.h util.c util.h hash.c hash.h char_class.c string_intern.c string_intern.h ../include/sysdep.h ../include/config.h ../include/common.h
-tmpltr_LDADD = 
+check_PROGRAMS = check_libtmpltr
+TESTS = check_libtmpltr
+include_HEADERS = ../include/libtmpltr.h
+
+# Everything except the command line. Only names marked TMPLTR_API are exported.
+libtmpltr_la_SOURCES = libtmpltr.c context.h tmpltr.c tmpltr.h parser.c parser.h parser_interface.c parser_interface.h match.c match.h io.c io.h mem.c mem.h hash.c hash.h char_class.c string_intern.c string_intern.h ../include/sysdep.h ../include/common.h
+libtmpltr_la_CPPFLAGS = -DTMPLTR_BUILD
+libtmpltr_la_CFLAGS = $(AM_CFLAGS) @LIB_CFLAGS@
+# current:revision:age, see "Updating library version information" in the
+# libtool manual. Do not use the release number here.
+libtmpltr_la_LDFLAGS = $(AM_LDFLAGS) -no-undefined -version-info 0:0:0
+
+# The tool only uses libtmpltr.h. It is linked with the static library, so the
+# binary can be copied to another host without libtmpltr.so.
+tmpltr_SOURCES = main.c main.h util.c util.h ../include/sysdep.h ../include/common.h
+tmpltr_LDADD = libtmpltr.la
+tmpltr_LDFLAGS = $(AM_LDFLAGS) -static @PIE_LDFLAGS@
+
+# uses the shared library, so it also finds functions that are not exported
+check_libtmpltr_SOURCES = check_libtmpltr.c
+check_libtmpltr_LDADD = libtmpltr.la -lpthread
 
 # High-performance compiler flags (configure keeps the ones the compiler supports)
 AM_CFLAGS = @OPT_CFLAGS@
@@ -29,7 +49,7 @@ cppcheck:
 		         --inline-suppr \
 		         --xml --xml-version=2 \
 		         --output-file=cppcheck-results.xml \
-		         $(tmpltr_SOURCES) 2>&1 && \
+		         $(tmpltr_SOURCES) $(libtmpltr_la_SOURCES) 2>&1 && \
 		echo "Cppcheck results saved to cppcheck-results.xml"; \
 	else \
 		echo "cppcheck not found. Install with: sudo apt-get install cppcheck"; \
@@ -54,7 +74,7 @@ scan-build:
 splint-check:
 	@echo "Running splint static analysis..."
 	@if command -v splint >/dev/null 2>&1; then \
-		splint -weak -I../include $(tmpltr_SOURCES) \
+		splint -weak -I../include $(tmpltr_SOURCES) $(libtmpltr_la_SOURCES) \
 		       +posixlib +unixlib \
 		       -nullpass -nullret -nullstate \
 		       -compdef -usereleased \
@@ -70,4 +90,4 @@ clean-static:
 	@echo "Cleaning static analysis results..."
 	@rm -rf scan-build-results/ cppcheck-results.xml splint-results.txt
 
-clean-local: clean-static 
+clean-local: clean-static

@@ -94,7 +94,7 @@ void *xrealloc_(void *ptr, int size, const char *filename,
                 const int linenumber);
 void *xmemset_(void *ptr, const char value, const int size,
                const char *filename, const int linenumber);
-void *xmemcpy_(void *d_ptr, void *s_ptr, const int size, const char *filename,
+void *xmemcpy_(void *d_ptr, const void *s_ptr, const int size, const char *filename,
                const int linenumber);
 
 char *xmemncpy_(char *d_ptr, const char *s_ptr, const size_t len __attribute__((unused)),

@@ -37,7 +37,7 @@
  ****/
 
 /* Prime numbers for hash table sizing */
-static size_t hashPrimes[] = {
+static const size_t hashPrimes[] = {
     53, 97, 193, 389, 769, 1543, 3079,
     6151, 12289, 24593, 49157, 98317, 196613, 393241,
     786433, 1572869, 3145739, 6291469, 12582917, 25165843, 50331653,
@@ -50,14 +50,6 @@ static size_t hashPrimes[] = {
 
 /* Memory pool constants */
 #define POOL_SIZE 1024
-
-/****
- *
- * external global variables
- *
- ****/
-
-extern Config_t *config;
 
 /****
  *
@@ -137,13 +129,13 @@ uint32_t fnv1aHash(const char *keyString, int keyLen)
  *
  ****/
 
-struct hash_s *initHash(uint32_t hashSize)
+struct hash_s *initHash(uint32_t hashSize, const struct tmpltr_s *ctx)
 {
   struct hash_s *tmpHash;
   int i;
   
   if ((tmpHash = (struct hash_s *)XMALLOC(sizeof(struct hash_s))) == NULL) {
-    fprintf(stderr, "ERR - Unable to allocate hash\n");
+    tmpltrLog(ctx, TMPLTR_LOG_ERROR, "Unable to allocate hash");
     return NULL;
   }
   XMEMSET(tmpHash, 0, sizeof(struct hash_s));
@@ -153,7 +145,7 @@ struct hash_s *initHash(uint32_t hashSize)
     ;
   
   if (hashPrimes[i] == 0) {
-    fprintf(stderr, "ERR - Hash size too large\n");
+    tmpltrLog(ctx, TMPLTR_LOG_ERROR, "Hash size too large");
     XFREE(tmpHash);
     return NULL;
   }
@@ -164,19 +156,20 @@ struct hash_s *initHash(uint32_t hashSize)
   /* Allocate bucket array */
   if ((tmpHash->buckets = (struct hashRec_s **)XMALLOC(
            sizeof(struct hashRec_s *) * tmpHash->size)) == NULL) {
-    fprintf(stderr, "ERR - Unable to allocate hash buckets\n");
+    tmpltrLog(ctx, TMPLTR_LOG_ERROR, "Unable to allocate hash buckets");
     XFREE(tmpHash);
     return NULL;
   }
   XMEMSET(tmpHash->buckets, 0, sizeof(struct hashRec_s *) * tmpHash->size);
   
+  tmpHash->ctx = ctx;
   tmpHash->pools = NULL;
   tmpHash->totalRecords = 0;
   tmpHash->maxDepth = 0;
   
 #ifdef DEBUG
-  if (config->debug >= 4)
-    printf("DEBUG - Hash initialized [%u]\n", tmpHash->size);
+  if (tmpHash->ctx->debug >= 4)
+    tmpltrDebug(tmpHash->ctx, "DEBUG - Hash initialized [%u]\n", tmpHash->size);
 #endif
   
   return tmpHash;
@@ -246,7 +239,6 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
         record->keyLen == keyLen &&
         XMEMCMP(record->keyString, keyString, keyLen) == 0) {
       /* Found existing record - update access time */
-      record->lastSeen = config->current_time;
       record->accessCount++;
       return NULL; /* Duplicate */
     }
@@ -256,13 +248,13 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
   
   /* Allocate new record from pool */
   if ((newRecord = allocHashRecord(hash)) == NULL) {
-    fprintf(stderr, "ERR - Unable to allocate hash record\n");
+    tmpltrLog(hash->ctx, TMPLTR_LOG_ERROR, "Unable to allocate hash record");
     return NULL;
   }
   
   /* Allocate and copy key string */
   if ((newRecord->keyString = (char *)XMALLOC(keyLen)) == NULL) {
-    fprintf(stderr, "ERR - Unable to allocate key string\n");
+    tmpltrLog(hash->ctx, TMPLTR_LOG_ERROR, "Unable to allocate key string");
     return NULL;
   }
   XMEMCPY(newRecord->keyString, keyString, keyLen);
@@ -271,7 +263,6 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
   newRecord->keyLen = keyLen;
   newRecord->hashValue = hashValue;
   newRecord->data = data;
-  newRecord->lastSeen = newRecord->createTime = config->current_time;
   newRecord->accessCount = 1;
   newRecord->modifyCount = 0;
   
@@ -285,8 +276,8 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
     hash->maxDepth = depth;
     
 #ifdef DEBUG
-  if (config->debug >= 4)
-    printf("DEBUG - Added hash record [bucket:%u, depth:%u, total:%u]\n", 
+  if (hash->ctx->debug >= 4)
+    tmpltrDebug(hash->ctx, "DEBUG - Added hash record [bucket:%u, depth:%u, total:%u]\n",
            bucket, depth, hash->totalRecords);
 #endif
   
@@ -322,7 +313,6 @@ struct hashRec_s *getHashRecord(struct hash_s *hash, const char *keyString, int 
         record->keyLen == keyLen &&
         XMEMCMP(record->keyString, keyString, keyLen) == 0) {
       /* Found record - update access info */
-      record->lastSeen = config->current_time;
       record->accessCount++;
       return record;
     }
@@ -350,7 +340,7 @@ void *getHashData(struct hash_s *hash, const char *keyString, int keyLen)
  *
  ****/
 
-int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *hashRec))
+int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *hashRec, void *arg), void *arg)
 {
   uint32_t bucket;
   struct hashRec_s *record;
@@ -360,15 +350,15 @@ int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *ha
     return FAILED;
     
 #ifdef DEBUG
-  if (config->debug >= 3)
-    printf("DEBUG - Traversing hash table\n");
+  if (hash->ctx->debug >= 3)
+    tmpltrDebug(hash->ctx, "DEBUG - Traversing hash table\n");
 #endif
   
   /* Traverse all buckets and their chains */
   for (bucket = 0; bucket < hash->size; bucket++) {
     record = hash->buckets[bucket];
     while (record) {
-      if (fn(record))
+      if (fn(record, arg))
         return FAILED;
       record = record->next;
     }
@@ -393,8 +383,8 @@ struct hash_s *dyGrowHash(struct hash_s *oldHash)
     return oldHash;
     
   /* Create new larger hash */
-  if ((newHash = initHash(hashPrimes[oldHash->primeOff + 1])) == NULL) {
-    fprintf(stderr, "ERR - Unable to allocate new hash\n");
+  if ((newHash = initHash(hashPrimes[oldHash->primeOff + 1], oldHash->ctx)) == NULL) {
+    tmpltrLog(oldHash->ctx, TMPLTR_LOG_ERROR, "Unable to allocate new hash");
     return oldHash;
   }
   
@@ -409,7 +399,7 @@ struct hash_s *dyGrowHash(struct hash_s *oldHash)
       
       /* Allocate new record */
       if ((newRecord = allocHashRecord(newHash)) == NULL) {
-        fprintf(stderr, "ERR - Failed to allocate during grow\n");
+        tmpltrLog(oldHash->ctx, TMPLTR_LOG_ERROR, "Failed to allocate during grow");
         freeHash(newHash);
         return oldHash;
       }
@@ -418,14 +408,12 @@ struct hash_s *dyGrowHash(struct hash_s *oldHash)
       newRecord->keyLen = record->keyLen;
       newRecord->hashValue = record->hashValue;
       newRecord->data = record->data;
-      newRecord->lastSeen = record->lastSeen;
-      newRecord->createTime = record->createTime;
       newRecord->accessCount = record->accessCount;
       newRecord->modifyCount = record->modifyCount;
       
       /* Allocate and copy key */
       if ((newRecord->keyString = (char *)XMALLOC(record->keyLen)) == NULL) {
-        fprintf(stderr, "ERR - Failed to allocate key during grow\n");
+        tmpltrLog(oldHash->ctx, TMPLTR_LOG_ERROR, "Failed to allocate key during grow");
         freeHash(newHash);
         return oldHash;
       }
@@ -441,8 +429,8 @@ struct hash_s *dyGrowHash(struct hash_s *oldHash)
   }
   
 #ifdef DEBUG
-  if (config->debug >= 2)
-    printf("DEBUG - Grew hash from %u to %u buckets\n", oldHash->size, newHash->size);
+  if (oldHash->ctx->debug >= 2)
+    tmpltrDebug(oldHash->ctx, "DEBUG - Grew hash from %u to %u buckets\n", oldHash->size, newHash->size);
 #endif
   
   /* Free old hash */

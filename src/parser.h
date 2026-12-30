@@ -40,8 +40,8 @@
 #endif
 
 #include "../include/common.h"
-#include "util.h"
 #include "mem.h"
+#include "context.h"
 
 /****
  *
@@ -99,8 +99,7 @@
 #define FIELD_TYPE_URL_TOK 'u'
 #define FIELD_TYPE_BASE64_TOK 'b'
 
-#define MAX_FIELD_POS 4096
-#define MAX_FIELD_LEN 32768
+/* MAX_FIELD_POS and MAX_FIELD_LEN are in context.h */
 
 /****
  *
@@ -114,11 +113,10 @@
  *
  ****/
 
-void initParser(void);
-void deInitParser(void);
-int parseLine(char *line);
-int getParsedField(char *oBuf, int oBufLen, const unsigned int fieldNum);
-const char *getParsedFieldPtr(const unsigned int fieldNum);
-void showCounts( void );
+void initParser(parser_t *p, const struct tmpltr_s *ctx);
+void deInitParser(parser_t *p);
+int parseLine(parser_t *p, const char *line);
+const char *getParsedFieldPtr(const parser_t *p, const unsigned int fieldNum);
+void showCounts(const parser_t *p);
 
 #endif /* end of PARSER_DOT_H */

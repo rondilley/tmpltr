@@ -46,7 +46,6 @@
  *
  ****/
 
-extern int quit;
 
 /****
  *
@@ -197,12 +196,11 @@ void *xmalloc_(const int size, const char *filename, const int linenumber)
 #ifdef PINEAPPLE
     fprintf(stderr, "PINEAPPLE\n");
 #endif
+#ifdef MEM_DEBUG
     fprintf(stderr, "out of memory (%d at %s:%d)!\n", size, filename,
             linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(EXIT_FAILURE);
+    return NULL;
   }
 
 #ifdef MEM_DEBUG
@@ -256,7 +254,7 @@ void *xmalloc_(const int size, const char *filename, const int linenumber)
  *
  ****/
 
-void *xmemcpy_(void *d_ptr, void *s_ptr, const int size, const char *filename,
+void *xmemcpy_(void *d_ptr, const void *s_ptr, const int size, const char *filename,
                const int linenumber)
 {
   void *result;
@@ -268,21 +266,19 @@ void *xmemcpy_(void *d_ptr, void *s_ptr, const int size, const char *filename,
 
   if (s_ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "memcpy called with NULL source pointer at %s:%d\n",
             filename, linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
   if (d_ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "memcpy called with NULL dest pointer at %s:%d\n", filename,
             linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
 
   /* XXX need to search the chain and see if a pointer is between the start and size */
@@ -379,11 +375,10 @@ void *xmemcpy_(void *d_ptr, void *s_ptr, const int size, const char *filename,
   else
   {
     /* source and dest are the same, freak out */
-    fprintf(stderr, "memcpy() called with source == dest at %s:%d\n", filename, linenumber);
 #ifdef MEM_DEBUG
-    XFREE_ALL();
+    fprintf(stderr, "memcpy() called with source == dest at %s:%d\n", filename, linenumber);
 #endif
-    exit(1);
+    return NULL;
   }
 
 #ifdef SHOW_MEM_DEBUG
@@ -411,21 +406,19 @@ char *xmemncpy_(char *d_ptr, const char *s_ptr, const size_t len __attribute__((
 
   if (s_ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "memcpy called with NULL source pointer at %s:%d\n",
             filename, linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
   if (d_ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "memcpy called with NULL dest pointer at %s:%d\n", filename,
             linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
 
 #ifdef MEM_DEBUG
@@ -521,12 +514,11 @@ char *xmemncpy_(char *d_ptr, const char *s_ptr, const size_t len __attribute__((
   else
   {
     /* source and dest are the same, freak out */
+#ifdef MEM_DEBUG
     fprintf(stderr, "memcpy() called with source == dest at %s:%d\n", filename,
             linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
 
 #ifdef SHOW_MEM_DEBUG
@@ -549,10 +541,11 @@ void *xmemset_(void *ptr, const char value, const int size,
 
   if (ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "memset() called with NULL ptr at %s:%d\n", filename,
             linenumber);
-    quit = TRUE;
-    exit(1);
+#endif
+    return NULL;
   }
 
   if (value == 0)
@@ -585,10 +578,11 @@ int xmemcmp_(const void *s1, const void *s2, size_t n, const char *filename,
 
   if (s1 == NULL || s2 == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "memcmp() called with NULL ptr at %s:%d\n", filename,
             linenumber);
-    quit = TRUE;
-    exit(1);
+#endif
+    return -1;
   }
 
   result = memcmp(s1, s2, n);
@@ -628,11 +622,10 @@ void *xrealloc_(void *ptr, int size, const char *filename, const int linenumber)
 
   if (result == NULL)
   {
-    fprintf(stderr, "out of memory (%d at %s:%d)!\n", size, filename, linenumber);
 #ifdef MEM_DEBUG
-    XFREE_ALL();
+    fprintf(stderr, "out of memory (%d at %s:%d)!\n", size, filename, linenumber);
 #endif
-    exit(EXIT_FAILURE);
+    return NULL;
   }
 
 #ifdef MEM_DEBUG
@@ -727,9 +720,11 @@ void xfree_(void *ptr, const char *filename, const int linenumber)
 
   if (ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "free() called with NULL ptr at %s:%d\n", filename,
             linenumber);
-    exit(1);
+#endif
+    return;
   }
 
 #ifdef MEM_DEBUG
@@ -866,9 +861,10 @@ void xgrow_(void **old, int elementSize, int *oldCount, int newCount, char *file
 
     if (tmp == NULL)
     {
+#ifdef MEM_DEBUG
       fprintf(stderr, "out of memory (%d at %s:%d)!\n", size, filename, linenumber);
-      quit = TRUE;
-      exit(1);
+#endif
+        return;
     }
     memset(tmp, 0, size);
     if (*oldCount > newCount)
@@ -905,21 +901,19 @@ char *xstrcpy_(char *d_ptr, const char *s_ptr, const char *filename, const int l
 
   if (s_ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "strcpy called with NULL source pointer at %s:%d\n",
             filename, linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
   if (d_ptr == NULL)
   {
+#ifdef MEM_DEBUG
     fprintf(stderr, "strcpy called with NULL dest pointer at %s:%d\n", filename,
             linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
 
   if ((size = (strlen(s_ptr) + 1)) == 0)
@@ -1025,11 +1019,10 @@ char *xstrcpy_(char *d_ptr, const char *s_ptr, const char *filename, const int l
   else
   {
     /* source and dest are the same, freak out */
-    fprintf(stderr, "strcpy() called with source == dest at %s:%d\n", filename, linenumber);
 #ifdef MEM_DEBUG
-    XFREE_ALL();
+    fprintf(stderr, "strcpy() called with source == dest at %s:%d\n", filename, linenumber);
 #endif
-    exit(1);
+    return NULL;
   }
   d_ptr[size - 1] = 0;
 
@@ -1059,21 +1052,19 @@ char *xstrncpy_(char *d_ptr, const char *s_ptr, const size_t len, const char *fi
   /* check for null source pointer */
   if (s_ptr == NULL)
   {
-    fprintf(stderr, "strncpy called with NULL source pointer at %s:%d\n", filename, linenumber);
 #ifdef MEM_DEBUG
-    XFREE_ALL();
+    fprintf(stderr, "strncpy called with NULL source pointer at %s:%d\n", filename, linenumber);
 #endif
-    exit(1);
+    return NULL;
   }
 
   /* check for null dest pointer */
   if (d_ptr == NULL)
   {
-    fprintf(stderr, "strncpy called with NULL dest pointer at %s:%d\n", filename, linenumber);
 #ifdef MEM_DEBUG
-    XFREE_ALL();
+    fprintf(stderr, "strncpy called with NULL dest pointer at %s:%d\n", filename, linenumber);
 #endif
-    exit(1);
+    return NULL;
   }
 
   /* check size of len arg */
@@ -1173,12 +1164,11 @@ char *xstrncpy_(char *d_ptr, const char *s_ptr, const size_t len, const char *fi
   else
   {
     /* source and dest are the same, freak out */
+#ifdef MEM_DEBUG
     fprintf(stderr, "strncpy() called with source == dest at %s:%d\n", filename,
             linenumber);
-#ifdef MEM_DEBUG
-    XFREE_ALL();
 #endif
-    exit(1);
+    return NULL;
   }
 
 #ifdef SHOW_MEM_DEBUG

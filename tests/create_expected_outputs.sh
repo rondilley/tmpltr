@@ -53,6 +53,10 @@ echo 'test line' | $TMPLTR - > expected/single_line.out
 $TMPLTR data/long_lines.log > expected/long_lines.out
 $TMPLTR data/binary_mixed.log > expected/binary_mixed.out
 
+# Known answers rather than tmpltr output
+printf '%12d %s\n' 1 '%s %s||hello world' 2 '||' > expected/blank_lines.out
+echo 2 > expected/cut_sample.out
+
 # Template operations
 $TMPLTR -w /tmp/test_templates.txt data/basic.log > /dev/null
 wc -l < /tmp/test_templates.txt > expected/template_count.out

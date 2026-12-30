@@ -40,7 +40,7 @@
 #endif
 
 #include "mem.h"
-#include "util.h"
+#include "context.h"
 #include "../include/common.h"
 #include <stdint.h>
 
@@ -56,8 +56,6 @@ struct hashRec_s
   int keyLen;
   uint32_t hashValue;    /* Cached hash value for faster lookups */
   void *data;
-  time_t lastSeen;
-  time_t createTime;
   uint32_t accessCount;
   uint16_t modifyCount;
   struct hashRec_s *next;  /* For linked list in buckets */
@@ -81,6 +79,7 @@ struct hash_s
   uint8_t primeOff;
   struct hashRec_s **buckets;      /* Optimized bucket array using FNV-1a */
   struct hashRecPool_s *pools;     /* Memory pools for records */
+  const struct tmpltr_s *ctx;      /* For messages */
 };
 
 /****
@@ -93,7 +92,7 @@ uint32_t calcHash(uint32_t hashSize, const char *keyString);
 uint32_t fnv1aHash(const char *keyString, int keyLen);
 uint32_t djb2Hash(const char *keyString, int keyLen);
 uint32_t calcHashWithLen(const char *keyString, int keyLen);
-struct hash_s *initHash(uint32_t hashSize);
+struct hash_s *initHash(uint32_t hashSize, const struct tmpltr_s *ctx);
 void freeHash(struct hash_s *hash);
 
 struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, int keyLen, void *data);
@@ -110,7 +109,7 @@ void *deleteHashRecord(struct hash_s *hash, const char *keyString, int keyLen);
 struct hash_s *dyGrowHash(struct hash_s *oldHash);
 struct hash_s *dyShrinkHash(struct hash_s *oldHash);
 
-int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *hashRec));
+int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *hashRec, void *arg), void *arg);
 
 void **purgeOldHashRecords(struct hash_s *hash, time_t age, void **dataList);
 

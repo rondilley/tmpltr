@@ -115,3 +115,22 @@
 	* Added .gitattributes to keep LF line endings in Windows checkouts
 	* Added autoconf generated files to .gitignore
 
+2026-12-30  Claude Code Assistant
+
+	* Library release (v1.0.9)
+	* Moved the core functions to libtmpltr (shared and static), see docs/LIBRARY.md
+	* Added public header libtmpltr.h and pkg-config file libtmpltr.pc
+	* The command line tool now only uses the public library functions
+	* Replaced global variables with a context so programs can use threads
+	* Library functions return errors, they do not print or exit
+	* Added Python interface in python/
+	* Added library tests (make check) and Python tests
+	* Building now needs libtool
+	* Fixed blank lines being counted as the template of the previous line
+	* Fixed missing line ending after a sample line that was cut or had a NUL
+	* Read errors are now reported
+	* Parser allocates field storage when needed instead of 128MB for every file
+	* Removed the per-minute line length and argument statistics from debug builds
+	* Fixed --enable-hardening adding -pie to more than the program
+	* Added Cygwin and MSYS2 to the known systems
+

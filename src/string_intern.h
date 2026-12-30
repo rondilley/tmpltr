@@ -104,8 +104,4 @@ static inline int internedStringEqual(const char *a, const char *b) {
     return (a == b);  /* Pointer equality is sufficient for interned strings */
 }
 
-/* Global string interning system management */
-string_intern_t *getGlobalIntern(void);
-void cleanupGlobalIntern(void);
-
 #endif /* STRING_INTERN_H */

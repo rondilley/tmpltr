@@ -684,6 +684,12 @@ those double quotes.  You can use the greedy (-g) switch to
 ignore the double quotes and everything between them will be
 parsed the same was as all other patterns in the line.
 
+## Library
+
+The functions of tmpltr are also available as a library, libtmpltr,
+with an interface for C and for Python.  See
+[docs/LIBRARY.md](docs/LIBRARY.md).
+
 ## Security Implications
 
 Assume that there are errors in the tmpltr source that

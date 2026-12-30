@@ -40,10 +40,8 @@
 #endif
 
 #include "../include/common.h"
-#include "util.h"
 #include "mem.h"
-#include "hash.h"
-#include "parser.h"
+#include "context.h"
 
 /****
  *
@@ -71,11 +69,9 @@ struct templateMatchList_s
  *
  ****/
 
-int addMatchTemplate(char *template);
-int loadMatchTemplates(char *fName);
-int addMatchLine(char *line);
-int loadMatchLines(char *fName);
-int templateMatches(char *template);
-void cleanMatchList(void);
+int addMatchTemplate(struct tmpltr_s *ctx, const char *template);
+int addMatchLine(struct tmpltr_s *ctx, const char *line);
+int templateMatches(const struct tmpltr_s *ctx, const char *template);
+void cleanMatchList(struct tmpltr_s *ctx);
 
 #endif /* end of MATCH_DOT_H */

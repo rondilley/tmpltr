@@ -28,7 +28,6 @@
 
 #include "parser_interface.h"
 #include "parser.h"
-#include "util.h"
 
 /****
  *
@@ -42,7 +41,6 @@ PRIVATE ParserInterface parser = {
     .init = initParser,
     .deinit = deInitParser,
     .parseLine = parseLine,
-    .getParsedField = getParsedField,
     .getParsedFieldPtr = getParsedFieldPtr,
     .showCounts = showCounts,
     .supports_streaming = 0,

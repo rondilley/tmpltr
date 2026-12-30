@@ -1,8 +1,8 @@
 /*****
  *
  * Description: Template Matching Functions
- * 
- * Copyright (c) 2008-2025, Ron Dilley
+ *
+ * Copyright (c) 2008-2026, Ron Dilley
  * All rights reserved.
  *
  * This program is free software: you can redistribute it and/or modify
@@ -20,93 +20,8 @@
  *
  ****/
 
-/****
- * 
- * defines
- *
- ****/
-
-/****
- * 
- * includes
- *
- ****/
 
 #include "match.h"
-
-/****
- * 
- * local variables
- *
- ****/
-
-struct templateMatchList_s *matchTemplates = NULL;
-
-/****
- * 
- * external global variables
- *
- ****/
-
-extern Config_t *config;
-
-/****
- * secure file open with symlink protection
- ****/
-PRIVATE FILE *secure_fopen(const char *path, const char *mode)
-{
-  int flags = 0;
-  int fd;
-  FILE *fp;
-  
-  if (!path || !mode) {
-    return NULL;
-  }
-  
-  /* Determine flags based on mode */
-  if (strchr(mode, 'r') && !strchr(mode, '+')) {
-    flags = O_RDONLY | O_NOFOLLOW;
-  } else if (strchr(mode, 'w')) {
-    flags = O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW;
-  } else if (strchr(mode, 'a')) {
-    flags = O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW;
-  } else if (strchr(mode, '+')) {
-    if (strchr(mode, 'r')) {
-      flags = O_RDWR | O_NOFOLLOW;
-    } else if (strchr(mode, 'w')) {
-      flags = O_RDWR | O_CREAT | O_TRUNC | O_NOFOLLOW;
-    } else if (strchr(mode, 'a')) {
-      flags = O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW;
-    }
-  } else {
-    fprintf(stderr, "ERR - Invalid file mode: %s\n", mode);
-    return NULL;
-  }
-  
-  /* Open file with O_NOFOLLOW to prevent symlink attacks */
-  fd = open(path, flags, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-  if (fd == -1) {
-    if (errno == ELOOP) {
-      fprintf(stderr, "ERR - Symbolic link detected, access denied: %s\n", path);
-    }
-    return NULL;
-  }
-  
-  /* Convert file descriptor to FILE* */
-  fp = fdopen(fd, mode);
-  if (fp == NULL) {
-    close(fd);
-    return NULL;
-  }
-  
-  return fp;
-}
-
-/****
- * 
- * functions
- *
- ****/
 
 /****
  *
@@ -114,222 +29,60 @@ PRIVATE FILE *secure_fopen(const char *path, const char *mode)
  *
  ****/
 
-int addMatchTemplate(char *template)
+int addMatchTemplate(struct tmpltr_s *ctx, const char *template)
 {
-  int templateLen = strlen(template);
-  struct templateMatchList_s *head = matchTemplates;
-  struct templateMatchList_s *tmpMatch = XMALLOC(sizeof(struct templateMatchList_s));
+  size_t templateLen = strlen(template);
+  struct templateMatchList_s *tmpMatch;
 
 #ifdef DEBUG
-  if (config->debug >= 1)
-    fprintf(stderr, "Adding template to search list [%s]\n", template);
+  if (ctx->debug >= 1)
+    tmpltrLog(ctx, TMPLTR_LOG_INFO, "Adding template to search list [%s]", template);
 #endif
 
-  XMEMSET(tmpMatch, 0, sizeof(struct templateMatchList_s));
   if (templateLen > MAX_FIELD_LEN)
+    return tmpltrError(ctx, TMPLTR_ERR_INVALID, "Match template too long");
+
+  if ((tmpMatch = XMALLOC(sizeof(struct templateMatchList_s))) == NULL)
+    return tmpltrError(ctx, TMPLTR_ERR_NOMEM, "Out of memory");
+  XMEMSET(tmpMatch, 0, sizeof(struct templateMatchList_s));
+
+  if ((tmpMatch->template = XMALLOC(templateLen + 1)) == NULL)
   {
-    fprintf(stderr, "ERR - Match template too long\n");
     XFREE(tmpMatch);
-    return FALSE;
+    return tmpltrError(ctx, TMPLTR_ERR_NOMEM, "Out of memory");
   }
-  tmpMatch->template = XMALLOC(templateLen + 1);
-  XMEMSET(tmpMatch->template, 0, templateLen + 1);
-  XMEMCPY(tmpMatch->template, template, templateLen);
+  memcpy(tmpMatch->template, template, templateLen + 1);
   tmpMatch->len = templateLen;
 
-  if (head == NULL)
-    matchTemplates = tmpMatch;
+  if (ctx->match_tail == NULL)
+    ctx->match_head = tmpMatch;
   else
-  {
-    while (head->next != NULL)
-      head = head->next;
-    head->next = tmpMatch;
-  }
-  return TRUE;
+    ctx->match_tail->next = tmpMatch;
+  ctx->match_tail = tmpMatch;
+
+  return TMPLTR_OK;
 }
 
 /****
  *
- * load match templates from file
+ * add the template of a log line to match list
  *
  ****/
 
-int loadMatchTemplates(char *fName)
+int addMatchLine(struct tmpltr_s *ctx, const char *line)
 {
-  FILE *inFile;
-  char inBuf[65536];  /* 64KB buffer for better I/O performance */
-  lineReader_t reader;
-  size_t count = 0;
-  int lLen, i;
-
-#ifdef DEBUG
-  if (config->debug >= 1)
-    printf("DEBUG - Loading match template file [%s]\n", fName);
-#endif
-
-  if ((inFile = secure_fopen(fName, "r")) == NULL)
-  {
-    fprintf(stderr, "ERR - Unable to open match template file [%s]\n", fName);
-    return (FAILED);
-  }
-
-  initLineReader(&reader, inFile);
-  while (readLine(inBuf, sizeof(inBuf), &reader) != NULL)
-  {
-    if (inBuf[0] != '#')
-    {
-      /* strip of <CR> or <LF> */
-      lLen = strlen(inBuf);
-      for (i = 0; i < lLen; i++)
-      {
-        if (inBuf[i] == '\n' || inBuf[i] == '\r')
-        {
-          inBuf[i] = '\0';
-          i = lLen;
-        }
-      }
-
-#ifdef DEBUG
-      if (config->debug >= 3)
-        printf("DEBUG - Loading match template [%s]\n", inBuf);
-#endif
-
-      count++;
-      addMatchTemplate(inBuf);
-    }
-  }
-
-  fclose(inFile);
-
-#ifdef DEBUG
-  if (config->debug >= 6)
-  {
-    struct templateMatchList_s *matchPtr = matchTemplates;
-
-    printf("DEBUG - matchPtr: 0x%08lx", (unsigned long)matchPtr);
-
-    /* search templates for match */
-    while (matchPtr != NULL)
-    {
-      printf("DEBUG - Loaded [%s]\n", matchPtr->template);
-      matchPtr = matchPtr->next;
-    }
-  }
-
-  if (config->debug >= 1)
-    printf("DEBUG - Loaded [%lu] match templates\n", count);
-#endif
-
-  return (TRUE);
-}
-
-/****
- *
- * add the template of a log line to match list, parser must be initialized
- *
- ****/
-
-PRIVATE int addParsedLine(char *line)
-{
-  char oBuf[8192]; /* same size as in processFile() so long templates compare equal */
-  size_t lineLen = strlen(line);
-  char *tmpLine = (char *)XMALLOC(lineLen + 2);
-  int ret = FALSE;
-
   /* the parser needs a line ending to recognize the last field */
-  XMEMCPY(tmpLine, line, lineLen);
-  tmpLine[lineLen] = '\n';
-  tmpLine[lineLen + 1] = '\0';
-
-  if (parseLine(tmpLine) > 0)
-  {
-    getParsedField(oBuf, sizeof(oBuf), 0);
-    ret = addMatchTemplate(oBuf);
-  }
-
-  XFREE(tmpLine);
-  return ret;
-}
-
-/****
- *
- * convert log line to template and add to match list
- *
- ****/
-
-int addMatchLine(char *line)
-{
+  const char *tmpLine = normalizeLine(ctx, line, strlen(line));
   int ret;
 
-  /* options are processed before the parser is started by processFile() */
-  initParser();
-  ret = addParsedLine(line);
-  deInitParser();
+  if (tmpLine == NULL)
+    return TMPLTR_ERR_NOMEM;
+  if ((ret = parseTemplate(ctx, tmpLine)) < 0)
+    return ret;
+  if (ret == 0)
+    return tmpltrError(ctx, TMPLTR_ERR_INVALID, "Match line is empty");
 
-  return ret;
-}
-
-/****
- *
- * load match lines from file and convert to templates
- *
- ****/
-
-int loadMatchLines(char *fName)
-{
-  FILE *inFile;
-  char inBuf[65536];  /* 64KB buffer for better I/O performance */
-  lineReader_t reader;
-  size_t count = 0;
-  int lLen, i;
-
-#ifdef DEBUG
-  if (config->debug >= 1)
-    printf("DEBUG - Loading match line file [%s]\n", fName);
-#endif
-
-  if ((inFile = secure_fopen(fName, "r")) == NULL)
-  {
-    fprintf(stderr, "ERR - Unable to open match line file [%s]\n", fName);
-    return (FAILED);
-  }
-
-  initParser();
-  initLineReader(&reader, inFile);
-  while (readLine(inBuf, sizeof(inBuf), &reader) != NULL)
-  {
-    if (inBuf[0] != '#')
-    {
-      /* strip of <CR> */
-      lLen = strlen(inBuf);
-      for (i = 0; i < lLen; i++)
-      {
-        if (inBuf[i] == '\n')
-        {
-          inBuf[i] = '\0';
-          i = lLen;
-        }
-      }
-
-#ifdef DEBUG
-      if (config->debug >= 3)
-        printf("DEBUG - Loading match line [%s]\n", inBuf);
-#endif
-
-      count++;
-      addParsedLine(inBuf);
-    }
-  }
-
-  deInitParser();
-  fclose(inFile);
-
-#ifdef DEBUG
-  if (config->debug >= 1)
-    printf("DEBUG - Loaded [%lu] match lines\n", count);
-#endif
-
-  return (TRUE);
+  return addMatchTemplate(ctx, ctx->parser.fields[0]);
 }
 
 /****
@@ -338,18 +91,18 @@ int loadMatchLines(char *fName)
  *
  ****/
 
-int templateMatches(char *template)
+int templateMatches(const struct tmpltr_s *ctx, const char *template)
 {
   int i, match = TRUE;
   int templateLen = strlen(template);
-  struct templateMatchList_s *matchPtr = matchTemplates;
+  struct templateMatchList_s *matchPtr = ctx->match_head;
 
   /* search templates for match */
   while (matchPtr != NULL)
   {
 #ifdef DEBUG
-    if (config->debug >= 3)
-      printf("DEBUG - Compairing [%s] to [%s]\n", template, matchPtr->template);
+    if (ctx->debug >= 3)
+      tmpltrDebug(ctx, "DEBUG - Compairing [%s] to [%s]\n", template, matchPtr->template);
 #endif
     if (matchPtr->len == templateLen)
     {
@@ -363,8 +116,6 @@ int templateMatches(char *template)
     match = TRUE;
   }
 
-  /* if template matches, increment match count */
-
   return FALSE;
 }
 
@@ -374,16 +125,15 @@ int templateMatches(char *template)
  *
  ****/
 
-void cleanMatchList(void)
+void cleanMatchList(struct tmpltr_s *ctx)
 {
   struct templateMatchList_s *matchPtr;
 
-  while (matchTemplates != NULL)
+  while ((matchPtr = ctx->match_head) != NULL)
   {
-    matchPtr = matchTemplates;
-    if (matchPtr->template != NULL)
-      XFREE(matchPtr->template);
-    matchTemplates = matchTemplates->next;
+    ctx->match_head = matchPtr->next;
+    XFREE(matchPtr->template);
     XFREE(matchPtr);
   }
+  ctx->match_tail = NULL;
 }

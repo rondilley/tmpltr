@@ -40,28 +40,6 @@
  *
  ****/
 
-PRIVATE char *fields[MAX_FIELD_POS];
-
-#ifdef DEBUG
-PRIVATE size_t count_extract = 0;
-PRIVATE size_t count_string = 0;
-PRIVATE size_t count_char = 0;
-PRIVATE size_t count_ip4 = 0;
-PRIVATE size_t count_ip6 = 0;
-PRIVATE size_t count_mac = 0;
-PRIVATE size_t count_num_int = 0;
-PRIVATE size_t count_num_float = 0;
-PRIVATE size_t count_num_hex = 0;
-PRIVATE size_t count_dt = 0;
-PRIVATE size_t count_dt_syslog = 0;
-PRIVATE size_t count_dt_epoch = 0;
-PRIVATE size_t count_dt_iso8601 = 0;
-PRIVATE size_t count_dt_apache = 0;
-PRIVATE size_t count_url = 0;
-PRIVATE size_t count_base64 = 0;
-PRIVATE size_t count_static = 0;
-#endif
-
 /* Month name lookup table for syslog format */
 PRIVATE const char *month_names[] = {
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -169,112 +147,60 @@ PRIVATE int isSyslogDate(const char *line, int pos, int lineLen)
 
 /****
  *
- * external global variables
- *
- ****/
-
-extern Config_t *config;
-
-/****
- *
  * functions
  *
  ****/
 
 /****
  *
- * Initialize parser with pre-allocated field storage
+ * initialize parser
  *
- * DESCRIPTION:
- *   Initializes the log line parser by pre-allocating memory for all
- *   field storage arrays. This optimization eliminates malloc overhead
- *   during parsing by allocating all required memory upfront.
- *
- * PARAMETERS:
- *   None
- *
- * RETURNS:
- *   void
- *
- * SIDE EFFECTS:
- *   - Allocates memory for MAX_FIELD_POS fields of MAX_FIELD_LEN each
- *   - Initializes all fields to empty strings
- *   - On allocation failure, cleans up partial allocations and exits
- *
- * MEMORY ALLOCATION:
- *   Allocates MAX_FIELD_POS * MAX_FIELD_LEN bytes total
- *   All fields are zero-initialized for clean state
- *
- * ERROR HANDLING:
- *   If allocation fails, frees any successfully allocated fields
- *   and logs error message before returning
+ * Field buffers are allocated when a line first needs them, reserving all of
+ * them would cost MAX_FIELD_POS * MAX_FIELD_LEN (128MB) for every context.
  *
  ****/
 
-void initParser(void)
+void initParser(parser_t *p, const struct tmpltr_s *ctx)
+{
+  XMEMSET(p, 0, sizeof(parser_t));
+  p->ctx = ctx;
+}
+
+/****
+ *
+ * free field storage
+ *
+ ****/
+
+void deInitParser(parser_t *p)
 {
   int i;
 
-  /* make sure the field list of clean */
-  XMEMSET(fields, 0, sizeof(char *) * MAX_FIELD_POS);
-
-  /* Pre-allocate all field storage for better performance */
   for (i = 0; i < MAX_FIELD_POS; i++)
   {
-    if ((fields[i] = (char *)XMALLOC(MAX_FIELD_LEN)) == NULL)
-    {
-      /* Cleanup partial allocation on failure */
-      for (int j = 0; j < i; j++)
-      {
-        XFREE(fields[j]);
-        fields[j] = NULL;
-      }
-      display(LOG_ERR, "Unable to pre-allocate parser field storage");
-      return;
-    }
-    /* Initialize to empty string */
-    fields[i][0] = '\0';
+    if (p->fields[i] != NULL)
+      XFREE(p->fields[i]);
   }
 }
 
 /****
  *
- * Deinitialize parser and free field storage
- *
- * DESCRIPTION:
- *   Cleans up parser state by freeing all pre-allocated field storage
- *   memory. Should be called when parser is no longer needed to
- *   prevent memory leaks.
- *
- * PARAMETERS:
- *   None
- *
- * RETURNS:
- *   void
- *
- * SIDE EFFECTS:
- *   Frees all memory allocated for field arrays in initParser()
- *
- * PRECONDITIONS:
- *   initParser() should have been called previously
- *
- * POSTCONDITIONS:
- *   All field pointers are freed, parser is ready for re-initialization
+ * make sure there is storage for a field
  *
  ****/
 
-void deInitParser(void)
+PRIVATE inline int needField(parser_t *p, int fieldNum)
 {
-  int i;
+  if (p->fields[fieldNum] != NULL)
+    return TRUE;
 
-  for (i = 0; i < MAX_FIELD_POS; i++)
+  if ((p->fields[fieldNum] = (char *)XMALLOC(MAX_FIELD_LEN)) == NULL)
   {
-    if (fields[i] != NULL)
-    {
-      XFREE(fields[i]);
-      fields[i] = NULL;
-    }
+    p->out_of_memory = TRUE;
+    tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Unable to allocate memory for string");
+    return FALSE;
   }
+  return TRUE;
 }
 
 /****
@@ -286,8 +212,9 @@ void deInitParser(void)
  *
  ****/
 
-int parseLine(char *line)
+int parseLine(parser_t *p, const char *line)
 {
+  char **fields = p->fields;
   int curLinePos = 0;
   int startOfField, startOfOctet;
   int octet = 0, octetLen = 0;
@@ -305,7 +232,10 @@ int parseLine(char *line)
   int hexCase = 0;                       /* 0=unset, 1=lower, 2=upper */
   int macCase = 0;                       /* 0=unset, 1=lower, 2=upper */
 
-  /* Field 0 is pre-allocated for template storage */
+  /* Field 0 is the template, do not keep the one from the last line */
+  if (!needField(p, 0))
+    return (0);
+  fields[0][0] = '\0';
   fieldPos++;
 
   while (curChar != '\0')
@@ -314,13 +244,13 @@ int parseLine(char *line)
     if (runLen >= MAX_FIELD_LEN - 1)
     {
 
-      fprintf(stderr, "ERR - Field is too long\n");
+      tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Field is too long");
       return (fieldPos - 1);
     }
     else if (fieldPos >= MAX_FIELD_POS)
     {
 
-      fprintf(stderr, "ERR - Too many fields in line\n");
+      tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Too many fields in line");
       return (fieldPos - 1);
     }
     else if (curFieldType == FIELD_TYPE_STRING)
@@ -330,9 +260,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_string++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=string\n");
+      p->count_string++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=string\n");
 #endif
 
       if (FAST_ISALNUM(curChar))
@@ -361,23 +291,25 @@ int parseLine(char *line)
         case '\"':
           /* check to see if it is the start or end */
 
-          if (inQuotes || config->greedy)
+          if (inQuotes || p->ctx->greedy)
           {
 
             /* extract string - field already pre-allocated */
+            if (!needField(p, fieldPos))
+              return (fieldPos - 1);
             fields[fieldPos][runLen + 1] = '\0';
             fields[fieldPos][0] = 's';
             XMEMCPY(fields[fieldPos] + 1, line + startOfField, runLen);
 
 #ifdef DEBUG
-            if (config->debug >= 5)
-              printf("DEBUG - Extracting string [%s]\n", fields[fieldPos] + 1);
+            if (p->ctx->debug >= 5)
+              tmpltrDebug(p->ctx, "DEBUG - Extracting string [%s]\n", fields[fieldPos] + 1);
 #endif
 
             /* update template */
             if (templatePos > (MAX_FIELD_LEN - 4))
             {
-              fprintf(stderr, "ERR - Template is too long\n");
+              tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Template is too long");
               return (fieldPos - 1);
             }
             fields[0][templatePos++] = '%';
@@ -446,9 +378,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_num_int++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=num_int\n");
+      p->count_num_int++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=num_int\n");
 #endif
 
       /* Check for digits first to continue in NUM_INT state */
@@ -664,17 +596,17 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_dt++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=date\n");
+      p->count_dt++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=date\n");
 #endif
 
       /* XXX 2020-12-14 00:14:59.912 UTC */
       /* already tested 4, 7, 10, 13, 16 */
 
 #ifdef DEBUG
-      if (config->debug >= 10)
-        printf("DEBUG - time_rl: %d [%c]\n", runLen, curChar);
+      if (p->ctx->debug >= 10)
+        tmpltrDebug(p->ctx, "DEBUG - time_rl: %d [%c]\n", runLen, curChar);
 #endif
 
       switch (runLen)
@@ -754,9 +686,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_static++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=syslog date\n");
+      p->count_static++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=syslog date\n");
 #endif
 
       /* Pattern: "Mmm dd hh:mm:ss" or "Mmm  d hh:mm:ss" - total 15 chars */
@@ -781,62 +713,56 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_extract++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=extract\n");
+      p->count_extract++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=extract\n");
 #endif
-      if (fields[fieldPos] == NULL)
-      {
-        if ((fields[fieldPos] = (char *)XMALLOC(MAX_FIELD_LEN)) == NULL)
-        {
-          fprintf(stderr, "ERR - Unable to allocate memory for string\n");
-          return (fieldPos - 1);
-        }
-      }
+      if (!needField(p, fieldPos))
+        return (fieldPos - 1);
       fields[fieldPos][runLen + 1] = '\0';
       fields[fieldPos][0] = fieldTypeChar;
       XMEMCPY(fields[fieldPos] + 1, line + startOfField, runLen);
 
 #ifdef DEBUG
-      if (config->debug >= 5)
+      if (p->ctx->debug >= 5)
       {
         switch (fieldTypeChar)
         {
         case 's':
-          printf("DEBUG - Extracted string [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted string [%s]\n", fields[fieldPos] + 1);
           break;
         case 'd':
-          printf("DEBUG - Extracted number [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted number [%s]\n", fields[fieldPos] + 1);
           break;
         case 'f':
-          printf("DEBUG - Extracted float [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted float [%s]\n", fields[fieldPos] + 1);
           break;
         case 'c':
-          printf("DEBUG - Extracted character [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted character [%s]\n", fields[fieldPos] + 1);
           break;
         case 'i':
-          printf("DEBUG - Extracted ipv4 [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted ipv4 [%s]\n", fields[fieldPos] + 1);
           break;
         case 'I':
-          printf("DEBUG - Extracted ipv6 [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted ipv6 [%s]\n", fields[fieldPos] + 1);
           break;
         case 'm':
-          printf("DEBUG - Extracted MAC [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted MAC [%s]\n", fields[fieldPos] + 1);
           break;
         case 'x':
-          printf("DEBUG - Extracted hex [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted hex [%s]\n", fields[fieldPos] + 1);
           break;
         case 't':
-          printf("DEBUG - Extracted date [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted date [%s]\n", fields[fieldPos] + 1);
           break;
         case 'D':
-          printf("DEBUG - Extracted syslog date [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted syslog date [%s]\n", fields[fieldPos] + 1);
           break;
         case 'b':
-          printf("DEBUG - Extracted base64 [%s]\n", fields[fieldPos] + 1);
+          tmpltrDebug(p->ctx, "DEBUG - Extracted base64 [%s]\n", fields[fieldPos] + 1);
           break;
         default:
-          printf("DEBUG - Extracted unknown [%c] - [%s]\n", fieldTypeChar,
+          tmpltrDebug(p->ctx, "DEBUG - Extracted unknown [%c] - [%s]\n", fieldTypeChar,
                  fields[fieldPos]);
           break;
         }
@@ -846,7 +772,7 @@ int parseLine(char *line)
       /* update template */
       if (templatePos > (MAX_FIELD_LEN - 3))
       {
-        fprintf(stderr, "ERR - Template is too long\n");
+        tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Template is too long");
         return (fieldPos - 1);
       }
       fields[0][templatePos++] = '%';
@@ -864,9 +790,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_ip4++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=IPv4\n");
+      p->count_ip4++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=IPv4\n");
 #endif
 
       /* XXX need to add code to handle numbers beginning with 0 */
@@ -940,9 +866,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_mac++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=MACADDR\n");
+      p->count_mac++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=MACADDR\n");
 #endif
 
       /* MAC Address (xx:xx:xx:xx:xx:xx or xx-xx-xx-xx-xx-xx) */
@@ -1029,9 +955,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_char++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=char\n");
+      p->count_char++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=char\n");
 #endif
 
       switch (curChar)
@@ -1160,9 +1086,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_num_hex++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=num_hex\n");
+      p->count_num_hex++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=num_hex\n");
 #endif
 
       /* XXX need to add code to handle hex numbers beginning with 0x */
@@ -1288,9 +1214,9 @@ int parseLine(char *line)
        ****************************** IPv6 ******************************
        ******************************************************************/
 #ifdef DEBUG
-      count_ip6++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=IPv6\n");
+      p->count_ip6++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=IPv6\n");
 #endif
 
       /* (xxxx:xxxx:xxxx:xxxx:xxxx:xxxx:xxxx:xxxx, xxxx:xxxx:xxxx:xxxx:: */
@@ -1354,9 +1280,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_num_float++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=num_float\n");
+      p->count_num_float++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=num_float\n");
 #endif
 
       /****
@@ -1394,9 +1320,9 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      count_base64++;
-      if (config->debug >= 9)
-        printf("DEBUG - STATE=base64 pos=%d blockpos=%d runlen=%d char='%c'\n",
+      p->count_base64++;
+      if (p->ctx->debug >= 9)
+        tmpltrDebug(p->ctx, "DEBUG - STATE=base64 pos=%d blockpos=%d runlen=%d char='%c'\n",
                curLinePos, base64BlockPos, runLen, curChar);
 #endif
 
@@ -1686,8 +1612,8 @@ int parseLine(char *line)
        ******************************************************************/
 
 #ifdef DEBUG
-      if (config->debug >= 7)
-        printf("*** UNDEF STATE: char='%c' at pos %d ***\n", curChar, curLinePos);
+      if (p->ctx->debug >= 7)
+        tmpltrDebug(p->ctx, "*** UNDEF STATE: char='%c' at pos %d ***\n", curChar, curLinePos);
 #endif
 
       /* Check if this might be the start of a syslog date - only at beginning of line */
@@ -1697,8 +1623,8 @@ int parseLine(char *line)
         if (isSyslogDate(line, curLinePos, lineLen))
         {
 #ifdef DEBUG
-          if (config->debug >= 3)
-            printf("*** SYSLOG DATE DETECTED at pos %d: %.20s ***\n", curLinePos, line + curLinePos);
+          if (p->ctx->debug >= 3)
+            tmpltrDebug(p->ctx, "*** SYSLOG DATE DETECTED at pos %d: %.20s ***\n", curLinePos, line + curLinePos);
 #endif
           curFieldType = FIELD_TYPE_DT_SYSLOG;
           runLen = 1;
@@ -1708,8 +1634,8 @@ int parseLine(char *line)
         {
           /* Failed syslog test, switch to BASE64 state */
 #ifdef DEBUG
-          if (config->debug >= 8)
-            printf("*** FAILED SYSLOG TEST, switching to BASE64 at pos %d: char='%c' ***\n", curLinePos, curChar);
+          if (p->ctx->debug >= 8)
+            tmpltrDebug(p->ctx, "*** FAILED SYSLOG TEST, switching to BASE64 at pos %d: char='%c' ***\n", curLinePos, curChar);
 #endif
           /* Determine the saved type based on character class */
           if (FAST_ISDIGIT(curChar))
@@ -1768,8 +1694,8 @@ int parseLine(char *line)
                (curChar == '$') || (curChar == '\\'))
       {
 #ifdef DEBUG
-        if (config->debug >= 8)
-          printf("*** ALPHA CHECK PASSED for char='%c' at pos %d ***\n", curChar, curLinePos);
+        if (p->ctx->debug >= 8)
+          tmpltrDebug(p->ctx, "*** ALPHA CHECK PASSED for char='%c' at pos %d ***\n", curChar, curLinePos);
 #endif
 
         curFieldType = FIELD_TYPE_CHAR;
@@ -1787,11 +1713,11 @@ int parseLine(char *line)
       }
       else
       {
-        if (!config->greedy)
+        if (!p->ctx->greedy)
         {
           if (templatePos > (MAX_FIELD_LEN - 2))
           {
-            fprintf(stderr, "ERR - Template is too long\n");
+            tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Template is too long");
             return (fieldPos - 1);
           }
           fields[0][templatePos++] = curChar;
@@ -1807,14 +1733,14 @@ int parseLine(char *line)
           /* printable but not alpha+num */
           if (templatePos > (MAX_FIELD_LEN - 2))
           {
-            fprintf(stderr, "ERR - Template is too long\n");
+            tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Template is too long");
             return (fieldPos - 1);
           }
           fields[0][templatePos++] = curChar;
           fields[0][templatePos] = '\0';
 #ifdef DEBUG
-          if (config->debug >= 10)
-            printf("DEBUG - Updated template [%s]\n", fields[0]);
+          if (p->ctx->debug >= 10)
+            tmpltrDebug(p->ctx, "DEBUG - Updated template [%s]\n", fields[0]);
 #endif
           runLen = 1;
           startOfField = curLinePos++;
@@ -1839,14 +1765,14 @@ int parseLine(char *line)
       /* printable but not alpha+num */
       if (templatePos > (MAX_FIELD_LEN - 2))
       {
-        fprintf(stderr, "ERR - Template is too long\n");
+        tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Template is too long");
         return (fieldPos - 1);
       }
       fields[0][templatePos++] = curChar;
       fields[0][templatePos] = '\0';
 #ifdef DEBUG
-      if (config->debug >= 10)
-        printf("DEBUG - Updated template [%s]\n", fields[0]);
+      if (p->ctx->debug >= 10)
+        tmpltrDebug(p->ctx, "DEBUG - Updated template [%s]\n", fields[0]);
 #endif
       runLen = 1;
       startOfField = curLinePos++;
@@ -1905,14 +1831,8 @@ if (curFieldType == FIELD_TYPE_BASE64)
 /* Extract any pending field at end of line */
 if (curFieldType == FIELD_TYPE_EXTRACT)
 {
-  if (fields[fieldPos] == NULL)
-  {
-    if ((fields[fieldPos] = (char *)XMALLOC(MAX_FIELD_LEN)) == NULL)
-    {
-      fprintf(stderr, "ERR - Unable to allocate memory for string\n");
-      return (fieldPos - 1);
-    }
-  }
+  if (!needField(p, fieldPos))
+    return (fieldPos - 1);
   fields[fieldPos][runLen + 1] = '\0';
   fields[fieldPos][0] = fieldTypeChar;
   XMEMCPY(fields[fieldPos] + 1, line + startOfField, runLen);
@@ -1920,7 +1840,7 @@ if (curFieldType == FIELD_TYPE_EXTRACT)
   /* update template */
   if (templatePos > (MAX_FIELD_LEN - 3))
   {
-    fprintf(stderr, "ERR - Template is too long\n");
+    tmpltrLog(p->ctx, TMPLTR_LOG_ERROR, "Template is too long");
     return (fieldPos - 1);
   }
   fields[0][templatePos++] = '%';
@@ -1938,30 +1858,11 @@ return (fieldPos);
 
 /****
  *
- * return parsed field
- *
- ****/
-
-int getParsedField(char *oBuf, int oBufLen, const unsigned int fieldNum)
-{
-  if ((fieldNum >= MAX_FIELD_POS) || (fields[fieldNum] == NULL))
-  {
-    fprintf(stderr, "ERR - Requested field does not exist [%d]\n", fieldNum);
-    oBuf[0] = 0;
-    return (FAILED);
-  }
-  XSTRNCPY(oBuf, fields[fieldNum], oBufLen);
-  return (TRUE);
-}
-
-/****
- *
  * Get direct pointer to parsed field (no copy)
  *
  * DESCRIPTION:
  *   Returns a direct pointer to the parsed field data without copying.
- *   This is much more efficient than getParsedField when the caller
- *   only needs to read the field data and doesn't need a separate copy.
+ *   The pointer is valid until the next line is parsed.
  *
  * PARAMETERS:
  *   fieldNum - Index of field to retrieve (0 = template)
@@ -1981,13 +1882,13 @@ int getParsedField(char *oBuf, int oBufLen, const unsigned int fieldNum)
  *   O(1) - Direct array access with no string copying
  *
  ****/
-const char *getParsedFieldPtr(const unsigned int fieldNum)
+const char *getParsedFieldPtr(const parser_t *p, const unsigned int fieldNum)
 {
-  if ((fieldNum >= MAX_FIELD_POS) || (fields[fieldNum] == NULL))
+  if ((fieldNum >= MAX_FIELD_POS) || (p->fields[fieldNum] == NULL))
   {
     return NULL;
   }
-  return fields[fieldNum];
+  return p->fields[fieldNum];
 }
 
 /****
@@ -1996,24 +1897,27 @@ const char *getParsedFieldPtr(const unsigned int fieldNum)
  *
  ****/
 
-void showCounts(void)
+void showCounts(const parser_t *p)
 {
+#ifndef DEBUG
+  (void)p;
+#endif
 #ifdef DEBUG
-  fprintf(stderr, "%-15lu STRING Count\n", count_string);
-  fprintf(stderr, "%-15lu INT Count\n", count_num_int);
-  fprintf(stderr, "%-15lu DATE Count\n", count_dt);
-  fprintf(stderr, "%-15lu SYSLOG_DATE Count\n", count_dt_syslog);
-  fprintf(stderr, "%-15lu EPOCH Count\n", count_dt_epoch);
-  fprintf(stderr, "%-15lu ISO8601 Count\n", count_dt_iso8601);
-  fprintf(stderr, "%-15lu APACHE Count\n", count_dt_apache);
-  fprintf(stderr, "%-15lu EXTRACT Count\n", count_extract);
-  fprintf(stderr, "%-15lu IPv4 Count\n", count_ip4);
-  fprintf(stderr, "%-15lu MAC Count\n", count_mac);
-  fprintf(stderr, "%-15lu CHAR Count\n", count_char);
-  fprintf(stderr, "%-15lu HEX Count\n", count_num_hex);
-  fprintf(stderr, "%-15lu IPv6 Count\n", count_ip6);
-  fprintf(stderr, "%-15lu FLOAT Count\n", count_num_float);
-  fprintf(stderr, "%-15lu URL Count\n", count_url);
-  fprintf(stderr, "%-15lu BASE64 Count\n", count_base64);
+  fprintf(stderr, "%-15lu STRING Count\n", p->count_string);
+  fprintf(stderr, "%-15lu INT Count\n", p->count_num_int);
+  fprintf(stderr, "%-15lu DATE Count\n", p->count_dt);
+  fprintf(stderr, "%-15lu SYSLOG_DATE Count\n", p->count_dt_syslog);
+  fprintf(stderr, "%-15lu EPOCH Count\n", p->count_dt_epoch);
+  fprintf(stderr, "%-15lu ISO8601 Count\n", p->count_dt_iso8601);
+  fprintf(stderr, "%-15lu APACHE Count\n", p->count_dt_apache);
+  fprintf(stderr, "%-15lu EXTRACT Count\n", p->count_extract);
+  fprintf(stderr, "%-15lu IPv4 Count\n", p->count_ip4);
+  fprintf(stderr, "%-15lu MAC Count\n", p->count_mac);
+  fprintf(stderr, "%-15lu CHAR Count\n", p->count_char);
+  fprintf(stderr, "%-15lu HEX Count\n", p->count_num_hex);
+  fprintf(stderr, "%-15lu IPv6 Count\n", p->count_ip6);
+  fprintf(stderr, "%-15lu FLOAT Count\n", p->count_num_float);
+  fprintf(stderr, "%-15lu URL Count\n", p->count_url);
+  fprintf(stderr, "%-15lu BASE64 Count\n", p->count_base64);
 #endif
 }

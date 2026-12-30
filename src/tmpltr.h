@@ -49,11 +49,9 @@
 
 #include "../include/common.h"
 #include "hash.h"
-#include "util.h"
 #include "mem.h"
-#include "parser.h"
-#include "match.h"
 #include "string_intern.h"
+#include "context.h"
 
 /****
  *
@@ -125,15 +123,11 @@ typedef struct
  *
  ****/
 
-int printTemplate(const struct hashRec_s *hashRec);
-int processFile(const char *fName);
-int showTemplates(void);
-int loadTemplateFile(const char *fName);
-char *clusterTemplate(char *template, metaData_t *md, char *oBuf, int bufSize);
+char *clusterTemplate(const char *template, metaData_t *md, char *oBuf, int bufSize);
 
 /* Hybrid field tracking functions */
 void initField(struct Fields_s *field);
-int trackFieldValue(struct Fields_s *field, const char *value);
+int trackFieldValue(struct tmpltr_s *ctx, struct Fields_s *field, const char *value);
 void freeField(struct Fields_s *field);
 
 /* Hash set helper functions */

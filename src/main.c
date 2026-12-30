@@ -27,8 +27,6 @@
  ****/
 
 #include "main.h"
-#include "string_intern.h"
-#include "parser_interface.h"
 
 /****
  *
@@ -42,8 +40,7 @@
  *
  ****/
 
-PUBLIC int quit = FALSE;
-PUBLIC int reload = FALSE;
+PUBLIC volatile sig_atomic_t reload = FALSE;
 PUBLIC Config_t *config = NULL;
 
 /****
@@ -197,6 +194,58 @@ PRIVATE FILE *secure_fopen(const char *path, const char *mode)
 
 /****
  *
+ * library callbacks
+ *
+ ****/
+
+PRIVATE void show_message(int level, const char *message, void *user __attribute__((unused)))
+{
+  if (level == TMPLTR_LOG_ERROR)
+    fprintf(stderr, "ERR - %s\n", message);
+  else if (level == TMPLTR_LOG_INFO)
+    fprintf(stderr, "%s\n", message);
+  else
+    fputs(message, stdout);
+}
+
+PRIVATE void show_match(const char *line, size_t len __attribute__((unused)),
+                        void *user __attribute__((unused)))
+{
+  printf("%s\n", line);
+}
+
+/* user is the line count at the last report */
+PRIVATE int show_progress(uint64_t lines, uint64_t bytes __attribute__((unused)), void *user)
+{
+  uint64_t *reported = (uint64_t *)user;
+
+  if (reload)
+  {
+    fprintf(stderr, "Processed %lu lines/min\n", (unsigned long)(lines - *reported));
+    *reported = lines;
+    reload = FALSE;
+  }
+  return FALSE;
+}
+
+PRIVATE int show_template(const tmpltr_template_t *record, void *user __attribute__((unused)))
+{
+  /* save template if -w was used */
+  if (config->outFile_st != NULL)
+    fprintf(config->outFile_st, "%s\n", record->pattern);
+
+  if (record->clustered == NULL)
+    printf("%12lu %s||%s\n", (unsigned long)record->count, record->pattern, record->sample);
+  else if (record->count > 1)
+    printf("%12lu %s||%s\n", (unsigned long)record->count, record->clustered, record->sample);
+  else
+    printf("%12lu %s\n", (unsigned long)record->count, record->clustered);
+
+  return FALSE;
+}
+
+/****
+ *
  * main function
  *
  ****/
@@ -204,6 +253,9 @@ PRIVATE FILE *secure_fopen(const char *path, const char *mode)
 int main(int argc, char *argv[])
 {
   PRIVATE int c = 0;
+  tmpltr_t *ctx;
+  uint64_t reported = 0;
+  int number;
 
 #ifndef DEBUG
   struct rlimit rlim;
@@ -213,14 +265,17 @@ int main(int argc, char *argv[])
 #endif
 
   /* setup config */
-  config = (Config_t *)XMALLOC(sizeof(Config_t));
-  XMEMSET(config, 0, sizeof(Config_t));
+  if ((config = (Config_t *)calloc(1, sizeof(Config_t))) == NULL || (ctx = tmpltr_new()) == NULL)
+  {
+    fprintf(stderr, "ERR - Out of memory\n");
+    return (EXIT_FAILURE);
+  }
+  tmpltr_set_log_callback(ctx, show_message, NULL);
+  tmpltr_set_match_callback(ctx, show_match, NULL);
+  tmpltr_set_progress_callback(ctx, show_progress, 1, &reported);
 
   /* force mode to forground */
   config->mode = MODE_INTERACTIVE;
-
-  /* default parser */
-  config->parser_type = PARSER_TYPE_LEGACY;
 
   /* store current pid */
   config->cur_pid = getpid();
@@ -267,7 +322,7 @@ int main(int argc, char *argv[])
 
     case 'c':
       /* enable argument clustering */
-      config->cluster = TRUE;
+      tmpltr_set_cluster(ctx, TRUE);
       break;
 
     case 'd':
@@ -276,19 +331,21 @@ int main(int argc, char *argv[])
         fprintf(stderr, "ERR - Invalid debug level: %s (must be 0-9)\n", optarg);
         return (EXIT_FAILURE);
       }
+      tmpltr_set_debug(ctx, config->debug);
       break;
 
     case 'g':
       /* ignore quotes */
-      config->greedy = TRUE;
+      tmpltr_set_greedy(ctx, TRUE);
       break;
 
     case 'n':
       /* override default cluster count */
-      if (!safe_parse_int(optarg, 1, 10000, &config->clusterDepth)) {
-        fprintf(stderr, "ERR - Invalid cluster depth: %s (must be 1-10000)\n", optarg);
+      if (!safe_parse_int(optarg, 1, TMPLTR_MAX_CLUSTER_DEPTH, &number)) {
+        fprintf(stderr, "ERR - Invalid cluster depth: %s (must be 1-%d)\n", optarg, TMPLTR_MAX_CLUSTER_DEPTH);
         return (EXIT_FAILURE);
       }
+      tmpltr_set_cluster_depth(ctx, number);
       break;
 
     case 't':
@@ -296,8 +353,9 @@ int main(int argc, char *argv[])
       if (!validate_file_path(optarg)) {
         return (EXIT_FAILURE);
       }
-      if (loadTemplateFile(optarg) != TRUE)
+      if (tmpltr_ignore_template_file(ctx, optarg) != TMPLTR_OK)
       {
+        fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
         fprintf(stderr, "ERR - Problem while loading template file\n");
         return (EXIT_FAILURE);
       }
@@ -325,20 +383,24 @@ int main(int argc, char *argv[])
       if (!validate_file_path(optarg)) {
         return (EXIT_FAILURE);
       }
-      if ((config->match = loadMatchTemplates(optarg)) != TRUE)
+      if (tmpltr_match_template_file(ctx, optarg) != TMPLTR_OK)
       {
+        fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
         fprintf(stderr, "ERR - Problem while loading match template file\n");
         return (EXIT_FAILURE);
       }
+      config->match = TRUE;
       break;
 
     case 'm':
       /* add template to match list */
-      if ((config->match = addMatchTemplate(optarg)) != TRUE)
+      if (tmpltr_match_template(ctx, optarg) != TMPLTR_OK)
       {
+        fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
         fprintf(stderr, "ERR - Unable to add match template\n");
         return (EXIT_FAILURE);
       }
+      config->match = TRUE;
       break;
 
     case 'L':
@@ -346,20 +408,24 @@ int main(int argc, char *argv[])
       if (!validate_file_path(optarg)) {
         return (EXIT_FAILURE);
       }
-      if ((config->match = loadMatchLines(optarg)) != TRUE)
+      if (tmpltr_match_line_file(ctx, optarg) != TMPLTR_OK)
       {
+        fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
         fprintf(stderr, "ERR - Problem while loading match line file\n");
         return (EXIT_FAILURE);
       }
+      config->match = TRUE;
       break;
 
     case 'l':
       /* convert match line and add as template */
-      if ((config->match = addMatchLine(optarg)) != TRUE)
+      if (tmpltr_match_line(ctx, optarg) != TMPLTR_OK)
       {
+        fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
         fprintf(stderr, "ERR - Unable to convert match line to a template\n");
         return (EXIT_FAILURE);
       }
+      config->match = TRUE;
       break;
 
     case 'q':
@@ -372,10 +438,6 @@ int main(int argc, char *argv[])
     }
   }
 
-  /* override cluster depth */
-  if ((config->clusterDepth <= 0) || (config->clusterDepth > 10000))
-    config->clusterDepth = MAX_ARGS_IN_FIELD;
-
   /* check dirs and files for danger */
 
   if (time(&config->current_time) == -1)
@@ -383,12 +445,16 @@ int main(int argc, char *argv[])
     display(LOG_ERR, "Unable to get current time");
 
     /* cleanup buffers */
-    cleanup();
+    cleanup(ctx);
     return (EXIT_FAILURE);
   }
 
   /* initialize program wide config options */
-  config->hostname = (char *)XMALLOC(MAXHOSTNAMELEN + 1);
+  if ((config->hostname = (char *)calloc(1, MAXHOSTNAMELEN + 1)) == NULL)
+  {
+    fprintf(stderr, "ERR - Out of memory\n");
+    return (EXIT_FAILURE);
+  }
 
   /* get processor hostname */
   if (gethostname(config->hostname, MAXHOSTNAMELEN) != 0)
@@ -412,10 +478,17 @@ int main(int argc, char *argv[])
   {
     if (!validate_file_path(argv[optind])) {
       fprintf(stderr, "ERR - Invalid file path: %s\n", argv[optind]);
-      cleanup();
+      cleanup(ctx);
       return (EXIT_FAILURE);
     }
-    processFile(argv[optind++]);
+    reported = 0;
+    if (strcmp(argv[optind], "-") == 0)
+      c = tmpltr_process_fd(ctx, STDIN_FILENO);
+    else
+      c = tmpltr_process_file(ctx, argv[optind]);
+    if (c != TMPLTR_OK)
+      fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
+    optind++;
   }
 
   if (config->match)
@@ -426,7 +499,7 @@ int main(int argc, char *argv[])
   {
     /* print the templates we have found */
     if (!config->no_output) {
-      showTemplates();
+      tmpltr_foreach(ctx, show_template, NULL);
     } else {
       fprintf(stderr, "Template processing complete. Use without -q to see results.\n");
     }
@@ -436,7 +509,7 @@ int main(int argc, char *argv[])
    * finished with the work
    */
 
-  cleanup();
+  cleanup(ctx);
 
   return (EXIT_SUCCESS);
 }
@@ -474,7 +547,7 @@ PRIVATE void print_help(void)
   fprintf(stderr, " -L|--linefile {fname}  show all the lines that match templates of lines in {fname}\n");
   fprintf(stderr, " -m|--match {template}  show all lines that match {template}\n");
   fprintf(stderr, " -M|--matchfile {fname} show all the lines that match templates in {fname}\n");
-  fprintf(stderr, " -n|--cnum {num}        max cluster args [default: %d]\n", MAX_ARGS_IN_FIELD);
+  fprintf(stderr, " -n|--cnum {num}        max cluster args [default: %d]\n", TMPLTR_DEFAULT_CLUSTER_DEPTH);
   fprintf(stderr, " -t|--templates {file}  load templates to ignore\n");
   fprintf(stderr, " -v|--version           display version information\n");
   fprintf(stderr, " -w|--write {file}      save templates to file\n");
@@ -488,7 +561,7 @@ PRIVATE void print_help(void)
   fprintf(stderr, " -L {fname}    show all the lines that match templates of lines in {fname}\n");
   fprintf(stderr, " -m {template} show all lines that match {template}\n");
   fprintf(stderr, " -M {fname}    show all the lines that match templates in {fname}\n");
-  fprintf(stderr, " -n {num}      max cluster args [default: %d]\n", MAX_ARGS_IN_FIELD);
+  fprintf(stderr, " -n {num}      max cluster args [default: %d]\n", TMPLTR_DEFAULT_CLUSTER_DEPTH);
   fprintf(stderr, " -t {file}     load templates to ignore\n");
   fprintf(stderr, " -v            display version information\n");
   fprintf(stderr, " -w {file}     save templates to file\n");
@@ -504,22 +577,19 @@ PRIVATE void print_help(void)
  *
  ****/
 
-PRIVATE void cleanup(void)
+PRIVATE void cleanup(tmpltr_t *ctx)
 {
-  /* free any match templates */
-  cleanMatchList();
-  
-  /* cleanup global string interning system */
-  cleanupGlobalIntern();
+  /* the handler uses config */
+  alarm(0);
+  signal(SIGALRM, SIG_IGN);
+
+  tmpltr_free(ctx);
 
   if (config->outFile_st != NULL)
     fclose(config->outFile_st);
-  XFREE(config->hostname);
-#ifdef MEM_DEBUG
-  XFREE_ALL();
-#else
-  XFREE(config);
-#endif
+  free(config->hostname);
+  free(config);
+  config = NULL;
 }
 
 /*****

@@ -40,6 +40,7 @@
 #endif
 
 #include "../include/common.h"
+#include "context.h"
 
 /****
  *
@@ -58,17 +59,16 @@ typedef enum {
  *
  ****/
 
-typedef struct {
+typedef struct ParserInterface_s {
     ParserType type;
     const char* name;
     
     /* Core parser functions */
-    void (*init)(void);
-    void (*deinit)(void);
-    int (*parseLine)(char *line);
-    int (*getParsedField)(char *oBuf, int oBufLen, const unsigned int fieldNum);
-    const char* (*getParsedFieldPtr)(const unsigned int fieldNum);
-    void (*showCounts)(void);
+    void (*init)(parser_t *p, const struct tmpltr_s *ctx);
+    void (*deinit)(parser_t *p);
+    int (*parseLine)(parser_t *p, const char *line);
+    const char* (*getParsedFieldPtr)(const parser_t *p, const unsigned int fieldNum);
+    void (*showCounts)(const parser_t *p);
     
     /* Parser-specific capabilities */
     int supports_streaming;

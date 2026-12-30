@@ -36,9 +36,6 @@
  *
  ****/
 
-/* Global string interning system */
-static string_intern_t *global_intern = NULL;
-
 /****
  *
  * functions
@@ -377,42 +374,4 @@ void getInternStats(string_intern_t *intern, uint32_t *num_strings, size_t *memo
 
     if (num_strings) *num_strings = intern->total_strings;
     if (memory_used) *memory_used = intern->total_memory;
-}
-
-/****
- *
- * Get or initialize global string interning system
- *
- * DESCRIPTION:
- *   Returns the global string interning system, creating it if necessary.
- *   This provides a convenient default interning system for the application.
- *
- * RETURNS:
- *   Pointer to global string interning system
- *   NULL on allocation failure
- *
- ****/
-string_intern_t *getGlobalIntern(void)
-{
-    if (!global_intern) {
-        global_intern = initStringIntern();
-    }
-    return global_intern;
-}
-
-/****
- *
- * Cleanup global string interning system
- *
- * DESCRIPTION:
- *   Frees the global string interning system. Should be called during
- *   application shutdown to prevent memory leaks.
- *
- ****/
-void cleanupGlobalIntern(void)
-{
-    if (global_intern) {
-        freeStringIntern(global_intern);
-        global_intern = NULL;
-    }
 }

@@ -11,6 +11,8 @@ AM_INIT_AUTOMAKE
 
 dnl Checks for programs
 AC_PROG_CC
+AM_PROG_AR
+LT_INIT
 
 dnl make /usr/local as the default install dir
 AC_PREFIX_DEFAULT(/usr/local)
@@ -61,6 +63,8 @@ AC_ARG_ENABLE(pineapple,
     ,)
 
 HARDENING="no"
+PIE_LDFLAGS=""
+AC_SUBST([PIE_LDFLAGS])
 AC_ARG_ENABLE(hardening,
     [  --enable-hardening      Enable compiler security hardening],
     [ if test "$GCC" = yes; then
@@ -68,7 +72,9 @@ AC_ARG_ENABLE(hardening,
           CFLAGS="${CFLAGS} -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE"
           CFLAGS="${CFLAGS} -Wformat -Wformat-security -Werror=format-security"
           CFLAGS="${CFLAGS} -fno-strict-overflow -fno-delete-null-pointer-checks"
-          LDFLAGS="${LDFLAGS} -pie -Wl,-z,relro -Wl,-z,now"
+          LDFLAGS="${LDFLAGS} -Wl,-z,relro -Wl,-z,now"
+          # not for the shared library
+          PIE_LDFLAGS="-pie"
       fi
     ],)
 
@@ -144,8 +150,13 @@ TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-falign-loops=32])
 TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-fpredictive-commoning])
 TMPLTR_CHECK_FLAG([OPT_LDFLAGS], [-flto])
 TMPLTR_CHECK_FLAG([OPT_LDFLAGS], [-fuse-linker-plugin])
+dnl a static library must also have normal objects, for other compilers
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-ffat-lto-objects])
 AC_SUBST([OPT_CFLAGS])
 AC_SUBST([OPT_LDFLAGS])
+LIB_CFLAGS=""
+TMPLTR_CHECK_FLAG([LIB_CFLAGS], [-fvisibility=hidden])
+AC_SUBST([LIB_CFLAGS])
 
 dnl ############# System Dependencies
 
@@ -198,6 +209,9 @@ case "$host" in
     *-aix*)
         AC_DEFINE([SYSV_DERIVED],1,SYSV_DERIVED)
         AC_DEFINE([AIX],1,AIX)
+        ;;
+    *-cygwin*|*-msys*)
+        AC_DEFINE([CYGWIN],1,CYGWIN)
         ;;
     *-hpux*)
         AC_DEFINE([SYSV_DERIVED],1,SYSV_DERIVED)
@@ -304,7 +318,7 @@ AC_TYPE_UINT8_T
 
 AC_CONFIG_HEADERS(include/config.h)
 AC_PROG_INSTALL
-AC_CONFIG_FILES([Makefile src/Makefile tmpltr.1])
+AC_CONFIG_FILES([Makefile src/Makefile tmpltr.1 libtmpltr.pc])
 AC_OUTPUT
 
 BINDIR=`eval echo ${bindir}`; BINDIR=`eval echo ${BINDIR}`;

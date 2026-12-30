@@ -111,7 +111,7 @@ typedef unsigned char byte;
 typedef unsigned int word;
 typedef unsigned long dword;
 
-/* prog config */
+/* command line tool config, the library uses its own context */
 
 typedef struct {
   uid_t starting_uid;
@@ -123,9 +123,6 @@ typedef struct {
   char *hostname;
   char *domainname;
   int debug;
-  int greedy;
-  int cluster;
-  int clusterDepth;
   int chain;
   int match;
   int no_output;  /* Skip printing templates at end */
@@ -136,7 +133,6 @@ typedef struct {
   time_t current_time;
   pid_t cur_pid;
   FILE *outFile_st;
-  int parser_type;  /* Parser type selection */
 } Config_t;
 
 #endif	/* end of COMMON_H */
