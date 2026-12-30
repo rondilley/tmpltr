@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # tmpltr Test Harness
 # Comprehensive testing for all tmpltr functionality
@@ -145,10 +145,28 @@ run_test "cluster_depth_5" \
     "$TMPLTR -c -n 5 data/basic.log" \
     "expected/cluster_depth_5.out"
 
-# Test 4: Template matching
+# Test 4: Template matching, all four options select the two failed logins
+MATCH_LINE='2024-01-15 10:25:33 ERROR Failed login attempt from 192.168.1.102'
 run_test "template_match" \
-    "$TMPLTR -m '%s %d %s' data/basic.log" \
+    "$TMPLTR -m '%t %s %s %s %s %s %i' data/basic.log" \
     "expected/template_match.out"
+run_test "template_match_file" \
+    "$TMPLTR -M data/match_templates.txt data/basic.log" \
+    "expected/template_match.out"
+run_test "line_match" \
+    "$TMPLTR -l '$MATCH_LINE' data/basic.log" \
+    "expected/template_match.out"
+run_test "line_match_file" \
+    "$TMPLTR -L data/match_lines.txt data/basic.log" \
+    "expected/template_match.out"
+run_test "match_multiple_templates" \
+    "$TMPLTR -m '%t %s %s %s %s %s %i' -m '%t %s %s %s %s %s %s %i' data/basic.log" \
+    "data/basic.log"
+run_test "match_no_hits" \
+    "$TMPLTR -m 'no such template' data/basic.log" \
+    "data/empty.log"
+run_test "match_missing_file" \
+    "! $TMPLTR -M data/missing.txt data/basic.log && ! $TMPLTR -L data/missing.txt data/basic.log"
 
 # Test 5: Ignore quotes
 run_test "ignore_quotes" \
@@ -260,6 +278,41 @@ run_test "long_lines" \
 run_test "binary_data" \
     "$TMPLTR data/binary_mixed.log" \
     "expected/binary_mixed.out"
+
+# =============================================================================
+# LINE ENDINGS (output must be identical to the LF version of the same data)
+# =============================================================================
+echo
+echo ">>> Line Ending Tests"
+echo
+
+for eol in crlf cr mixed_eol; do
+    run_test "eol_${eol}" \
+        "$TMPLTR data/basic_${eol}.log" \
+        "expected/basic_template.out"
+    run_test "eol_${eol}_cluster" \
+        "$TMPLTR -c data/basic_${eol}.log" \
+        "expected/cluster_default.out"
+    run_test "eol_${eol}_stdin" \
+        "cat data/basic_${eol}.log | $TMPLTR -" \
+        "expected/basic_template.out"
+done
+
+run_test "eol_missing_at_eof" \
+    "printf '%s' \"\$(cat data/basic.log)\" | $TMPLTR -" \
+    "expected/basic_template.out"
+
+run_test "eol_crlf_match_template_file" \
+    "$TMPLTR -M data/match_templates_crlf.txt data/basic_crlf.log" \
+    "expected/template_match.out"
+
+run_test "eol_crlf_match_line_file" \
+    "$TMPLTR -L data/match_lines_crlf.txt data/basic_cr.log" \
+    "expected/template_match.out"
+
+run_test "eol_crlf_template_file" \
+    "$TMPLTR -t data/ignore_templates_crlf.txt data/basic.log" \
+    "expected/filtered.out"
 
 # =============================================================================
 # TEMPLATE FILE OPERATIONS

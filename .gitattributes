@@ -1,0 +1,3 @@
+# Keep text files LF in every checkout, including on Windows with
+# core.autocrlf enabled, because CR+LF breaks shell scripts, make and autoconf
+* text=auto eol=lf

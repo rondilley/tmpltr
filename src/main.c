@@ -325,12 +325,20 @@ int main(int argc, char *argv[])
       if (!validate_file_path(optarg)) {
         return (EXIT_FAILURE);
       }
-      config->match = loadMatchTemplates(optarg);
+      if ((config->match = loadMatchTemplates(optarg)) != TRUE)
+      {
+        fprintf(stderr, "ERR - Problem while loading match template file\n");
+        return (EXIT_FAILURE);
+      }
       break;
 
     case 'm':
       /* add template to match list */
-      config->match = addMatchTemplate(optarg);
+      if ((config->match = addMatchTemplate(optarg)) != TRUE)
+      {
+        fprintf(stderr, "ERR - Unable to add match template\n");
+        return (EXIT_FAILURE);
+      }
       break;
 
     case 'L':
@@ -338,12 +346,20 @@ int main(int argc, char *argv[])
       if (!validate_file_path(optarg)) {
         return (EXIT_FAILURE);
       }
-      config->match = loadMatchLines(optarg);
+      if ((config->match = loadMatchLines(optarg)) != TRUE)
+      {
+        fprintf(stderr, "ERR - Problem while loading match line file\n");
+        return (EXIT_FAILURE);
+      }
       break;
 
     case 'l':
       /* convert match line and add as template */
-      config->match = addMatchLine(optarg);
+      if ((config->match = addMatchLine(optarg)) != TRUE)
+      {
+        fprintf(stderr, "ERR - Unable to convert match line to a template\n");
+        return (EXIT_FAILURE);
+      }
       break;
 
     case 'q':

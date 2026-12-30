@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Generate test data for tmpltr testing
 #
@@ -122,11 +122,26 @@ perl -e 'for($i=0;$i<10;$i++){print "Line $i: "."A"x4000 ."\n"}' > data/long_lin
 # Binary mixed data
 echo -e "Normal text\x00\x01\x02Binary data\nMore text" > data/binary_mixed.log
 
+# Same content with Windows (CR+LF), classic Mac (CR) and mixed line endings
+awk '{ printf "%s\r\n", $0 }' data/basic.log > data/basic_crlf.log
+tr '\n' '\r' < data/basic.log > data/basic_cr.log
+awk 'NR % 3 == 0 { printf "%s\r", $0; next }
+     NR % 3 == 1 { printf "%s\r\n", $0; next }
+     { printf "%s\n", $0 }' data/basic.log > data/basic_mixed_eol.log
+
+# Template and line match files
+echo '%t %s %s %s %s %s %i' > data/match_templates.txt
+echo '2024-01-15 10:25:33 ERROR Failed login attempt from 192.168.1.102' > data/match_lines.txt
+for f in match_templates match_lines; do
+    awk '{ printf "%s\r\n", $0 }' data/$f.txt > data/${f}_crlf.txt
+done
+
 # Template ignore file
 cat > data/ignore_templates.txt << 'EOF'
 %t INFO User %s logged in from %i
 %t ERROR Failed login attempt from %i
 EOF
+awk '{ printf "%s\r\n", $0 }' data/ignore_templates.txt > data/ignore_templates_crlf.txt
 
 # Performance test data (100k lines)
 echo "Generating performance test data (100k lines)..."

@@ -354,6 +354,7 @@ int processFile(const char *fName)
 {
   FILE *inFile = NULL;
   char inBuf[65536];  /* 64KB buffer for better I/O performance */
+  lineReader_t reader;
   char oBuf[8192];
   PRIVATE int i, ret;
   unsigned int lineCount = 0;
@@ -402,7 +403,8 @@ int processFile(const char *fName)
     }
   }
 
-  while (fgets(inBuf, sizeof(inBuf), inFile) != NULL && !quit)
+  initLineReader(&reader, inFile);
+  while (readLine(inBuf, sizeof(inBuf), &reader) != NULL && !quit)
   {
     
     if (reload == TRUE)
@@ -648,6 +650,7 @@ int loadTemplateFile(const char *fName)
 {
   FILE *inFile;
   char inBuf[65536];  /* 64KB buffer for better I/O performance */
+  lineReader_t reader;
   size_t count = 0;
   int lLen, i;
 
@@ -669,7 +672,8 @@ int loadTemplateFile(const char *fName)
     return (FAILED);
   }
 
-  while (fgets(inBuf, sizeof(inBuf), inFile) != NULL)
+  initLineReader(&reader, inFile);
+  while (readLine(inBuf, sizeof(inBuf), &reader) != NULL)
   {
     if (inBuf[0] != '#')
     {

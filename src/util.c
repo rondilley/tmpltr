@@ -54,7 +54,7 @@ static void cleanup_pid_file(const char *filename);
 
 PRIVATE const char *restricted_environ[] = {
     "IFS= \t\n",
-    "PATH= /bin:/usr/bin",
+    "PATH=/bin:/usr/bin",
     0};
 PRIVATE const char *preserve_environ[] = {
     "TZ",
@@ -102,6 +102,10 @@ extern CODE prioritynames[];
  ****/
 
 extern Config_t *config;
+
+#if !HAVE_DECL_ENVIRON
+extern char **environ;
+#endif
 
 /****
  *
@@ -195,7 +199,7 @@ int is_dir_safe(const char *dir)
 {
   DIR *fd, *start;
   int rc = FAILED;
-  char new_dir[PATH_MAX + 1];
+  char new_dir[PATH_MAX + 1] = ".."; /* anything but "/" until getcwd() succeeds */
   uid_t uid;
   struct stat f, l;
 
@@ -269,8 +273,8 @@ int is_dir_safe(const char *dir)
   if (fchdir(dirfd(start)) == FAILED)
   {
 #elif FREEBSD
-  if (fstat(dirfd(fd), &f) == FAILED)
-  {     
+  if (fchdir(dirfd(start)) == FAILED)
+  {
 #else
   if (fchdir(start->dd_fd) == FAILED)
   {
@@ -418,10 +422,92 @@ void sanitize_environment(void)
     new_environ[arr_ptr++] = ptr;
     len = strlen(var);
     XMEMCPY(ptr, var, len);
-    *(ptr + len + 1) = '=';
-    XMEMCPY(ptr + len + 2, value, strlen(value) + 1);
+    *(ptr + len) = '=';
+    XMEMCPY(ptr + len + 1, value, strlen(value) + 1);
     ptr += len + strlen(value) + 2;
   }
 
   environ = new_environ;
+}
+
+/****
+ *
+ * prepare to read lines from a newly opened file
+ *
+ * The reader bypasses stdio buffering so inFile must not have been read from.
+ *
+ ****/
+
+void initLineReader(lineReader_t *reader, FILE *inFile)
+{
+  reader->fd = fileno(inFile);
+  reader->skip_lf = FALSE;
+  reader->pos = 0;
+  reader->len = 0;
+}
+
+/****
+ *
+ * read a line ending in LF (unix), CR+LF (windows) or CR (classic mac)
+ *
+ * Works like fgets() except that every line ending is returned as a single LF.
+ * A final line without a line ending also gets an LF, the parser needs one to
+ * recognize the last field.
+ * A CR ends the line immediately instead of waiting to see if an LF follows,
+ * so lines arriving over a pipe are not delayed.
+ *
+ ****/
+
+char *readLine(char *line, size_t size, lineReader_t *reader)
+{
+  size_t len = 0;
+  ssize_t ret;
+  char c;
+
+  if (size < 2)
+    return NULL;
+
+  while (len < size - 1)
+  {
+    if (reader->pos >= reader->len)
+    {
+      do
+      {
+        ret = read(reader->fd, reader->buf, sizeof(reader->buf));
+      } while (ret < 0 && errno == EINTR);
+
+      if (ret <= 0)
+      {
+        if (len > 0)
+          line[len++] = '\n';
+        break;
+      }
+      reader->pos = 0;
+      reader->len = (size_t)ret;
+    }
+
+    c = reader->buf[reader->pos++];
+
+    if (reader->skip_lf)
+    {
+      reader->skip_lf = FALSE;
+      if (c == '\n')
+        continue;
+    }
+
+    if (c == '\r' || c == '\n')
+    {
+      reader->skip_lf = (c == '\r');
+      line[len++] = '\n';
+      break;
+    }
+
+    line[len++] = c;
+  }
+
+  if (len == 0)
+    return NULL;
+
+  line[len] = '\0';
+  return line;
 }

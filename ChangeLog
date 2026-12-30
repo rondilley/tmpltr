@@ -96,3 +96,22 @@
 	* Performance improvement: Restored clustering to >1.3M lines/minute
 	* Quality improvement: 26/27 automated tests passing
 
+2026-12-30  Claude Code Assistant
+
+	* FreeBSD 15.2 build fix release (v1.0.8)
+	* Fixed undeclared environ on systems whose headers do not declare it
+	* Added configure checks for optimization and linker flags so clang can build
+	* Fixed is_dir_safe() not restoring the working directory on FreeBSD
+	* Fixed is_dir_safe() reading an uninitialized buffer when a check fails early
+	* Fixed buffer overflow and misplaced = in sanitize_environment()
+	* Removed stray space from the sanitized PATH
+	* Removed hardcoded /bin/bash path from the test harness
+	* Added support for CR+LF, CR and mixed line endings in logs, stdin, template and match files
+	* Fixed last field being lost when the final line has no line ending
+	* Fixed -m and -M never matching any lines
+	* Fixed crash when using -l and -L
+	* Missing or unreadable -M and -L files now exit with an error
+	* Added line ending and matching tests that check against known answers
+	* Added .gitattributes to keep LF line endings in Windows checkouts
+	* Added autoconf generated files to .gitignore
+

@@ -2,7 +2,7 @@
 # Can be used independently of the main build system
 
 TMPLTR = ../src/tmpltr
-SHELL = /bin/bash
+SHELL = /bin/sh
 
 .PHONY: all test clean generate verbose perf regression
 

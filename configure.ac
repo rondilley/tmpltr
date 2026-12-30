@@ -114,6 +114,39 @@ AC_ARG_ENABLE(gprof,
       fi
     ])
 
+dnl ############# Optimization flags
+
+dnl TMPLTR_CHECK_FLAG(VARIABLE, FLAG)
+dnl Append FLAG to VARIABLE if the toolchain can compile and link with it.
+dnl -Werror is needed because clang only warns about some gcc-specific flags.
+AC_DEFUN([TMPLTR_CHECK_FLAG], [
+    AC_MSG_CHECKING([whether $CC accepts $2])
+    tmpltr_save_CFLAGS="${CFLAGS}"
+    CFLAGS="${CFLAGS} -Werror $2"
+    AC_LINK_IFELSE([AC_LANG_SOURCE([[int main(void) { return 0; }]])],
+        [AC_MSG_RESULT([yes])
+         $1="${$1} $2"],
+        [AC_MSG_RESULT([no])])
+    CFLAGS="${tmpltr_save_CFLAGS}"
+])
+
+OPT_CFLAGS="-O3"
+OPT_LDFLAGS=""
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-march=native])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-mtune=native])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-flto])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-funroll-loops])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-fprefetch-loop-arrays])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-finline-functions])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-fstrict-aliasing])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-falign-functions=32])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-falign-loops=32])
+TMPLTR_CHECK_FLAG([OPT_CFLAGS], [-fpredictive-commoning])
+TMPLTR_CHECK_FLAG([OPT_LDFLAGS], [-flto])
+TMPLTR_CHECK_FLAG([OPT_LDFLAGS], [-fuse-linker-plugin])
+AC_SUBST([OPT_CFLAGS])
+AC_SUBST([OPT_LDFLAGS])
+
 dnl ############# System Dependencies
 
 AC_MSG_CHECKING([for special system dependencies])
@@ -217,6 +250,10 @@ AC_CHECK_HEADERS([unistd.h])
 AC_CHECK_HEADERS([vfork.h])
 AC_CHECK_HEADERS([libintl.h])
 AC_CHECK_HEADERS([wchar.h])
+
+dnl ############## Declaration checks
+dnl POSIX leaves declaring environ to the application, only some systems do it
+AC_CHECK_DECLS([environ])
 
 dnl ############## Function checks
 AC_CHECK_FUNCS([getopt_long])

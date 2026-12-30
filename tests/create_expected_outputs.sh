@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Create expected output files for tmpltr tests
 # Run this after confirming tmpltr is working correctly
@@ -26,7 +26,8 @@ echo "Creating expected output files..."
 $TMPLTR data/basic.log > expected/basic_template.out
 $TMPLTR -c data/basic.log > expected/cluster_default.out
 $TMPLTR -c -n 5 data/basic.log > expected/cluster_depth_5.out
-$TMPLTR -m '%t INFO User %s logged in from %i' data/basic.log > expected/template_match.out
+# Known answer rather than tmpltr output, so broken matching is caught
+grep 'ERROR Failed login attempt' data/basic.log > expected/template_match.out
 $TMPLTR -g data/quoted.log > expected/ignore_quotes.out
 
 # Field type detection

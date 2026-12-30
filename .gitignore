@@ -30,3 +30,27 @@
 
 # Debug files
 *.dSYM/
+
+# Autoconf/automake generated files
+/COPYING
+/INSTALL
+/Makefile
+/Makefile.in
+/aclocal.m4
+/autom4te.cache/
+/config/
+/config.log
+/config.status
+/configure
+/configure~
+/include/config.h
+/include/config.h.in
+/include/config.h.in~
+/include/stamp-h1
+/src/.deps/
+/src/Makefile
+/src/Makefile.in
+/tmpltr.1
+
+# Built binary
+/src/tmpltr

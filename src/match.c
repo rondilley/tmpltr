@@ -138,7 +138,7 @@ int addMatchTemplate(char *template)
   tmpMatch->len = templateLen;
 
   if (head == NULL)
-    head = tmpMatch;
+    matchTemplates = tmpMatch;
   else
   {
     while (head->next != NULL)
@@ -158,6 +158,7 @@ int loadMatchTemplates(char *fName)
 {
   FILE *inFile;
   char inBuf[65536];  /* 64KB buffer for better I/O performance */
+  lineReader_t reader;
   size_t count = 0;
   int lLen, i;
 
@@ -172,7 +173,8 @@ int loadMatchTemplates(char *fName)
     return (FAILED);
   }
 
-  while (fgets(inBuf, sizeof(inBuf), inFile) != NULL)
+  initLineReader(&reader, inFile);
+  while (readLine(inBuf, sizeof(inBuf), &reader) != NULL)
   {
     if (inBuf[0] != '#')
     {
@@ -218,7 +220,35 @@ int loadMatchTemplates(char *fName)
     printf("DEBUG - Loaded [%lu] match templates\n", count);
 #endif
 
-  return (EXIT_SUCCESS);
+  return (TRUE);
+}
+
+/****
+ *
+ * add the template of a log line to match list, parser must be initialized
+ *
+ ****/
+
+PRIVATE int addParsedLine(char *line)
+{
+  char oBuf[8192]; /* same size as in processFile() so long templates compare equal */
+  size_t lineLen = strlen(line);
+  char *tmpLine = (char *)XMALLOC(lineLen + 2);
+  int ret = FALSE;
+
+  /* the parser needs a line ending to recognize the last field */
+  XMEMCPY(tmpLine, line, lineLen);
+  tmpLine[lineLen] = '\n';
+  tmpLine[lineLen + 1] = '\0';
+
+  if (parseLine(tmpLine) > 0)
+  {
+    getParsedField(oBuf, sizeof(oBuf), 0);
+    ret = addMatchTemplate(oBuf);
+  }
+
+  XFREE(tmpLine);
+  return ret;
 }
 
 /****
@@ -229,16 +259,14 @@ int loadMatchTemplates(char *fName)
 
 int addMatchLine(char *line)
 {
-  char oBuf[4096];
+  int ret;
 
-  if (parseLine(line) > 0)
-  {
-    getParsedField(oBuf, sizeof(oBuf), 0);
-    addMatchTemplate(oBuf);
-    return TRUE;
-  }
+  /* options are processed before the parser is started by processFile() */
+  initParser();
+  ret = addParsedLine(line);
+  deInitParser();
 
-  return FALSE;
+  return ret;
 }
 
 /****
@@ -251,6 +279,7 @@ int loadMatchLines(char *fName)
 {
   FILE *inFile;
   char inBuf[65536];  /* 64KB buffer for better I/O performance */
+  lineReader_t reader;
   size_t count = 0;
   int lLen, i;
 
@@ -265,7 +294,9 @@ int loadMatchLines(char *fName)
     return (FAILED);
   }
 
-  while (fgets(inBuf, sizeof(inBuf), inFile) != NULL)
+  initParser();
+  initLineReader(&reader, inFile);
+  while (readLine(inBuf, sizeof(inBuf), &reader) != NULL)
   {
     if (inBuf[0] != '#')
     {
@@ -286,10 +317,11 @@ int loadMatchLines(char *fName)
 #endif
 
       count++;
-      addMatchLine(inBuf);
+      addParsedLine(inBuf);
     }
   }
 
+  deInitParser();
   fclose(inFile);
 
 #ifdef DEBUG
