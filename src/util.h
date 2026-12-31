@@ -52,9 +52,5 @@
  ****/
 
 int display(int level, const char *format, ...);
-int open_devnull(int fd);
-int is_dir_safe(const char *dir);
-int create_pid_file(const char *filename);
-void sanitize_environment(void);
 
 #endif /* end of UTIL_DOT_H */

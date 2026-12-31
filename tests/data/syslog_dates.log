@@ -1,0 +1,5 @@
+Jan 15 10:23:45 server01 sshd[1234]: Connection accepted
+Feb  3 09:15:22 server02 httpd[5678]: Request received
+Mar 21 14:30:00 server01 sshd[1234]: Connection closed
+Apr  1 00:00:01 server03 cron[9012]: Job started
+Dec 31 23:59:59 server02 httpd[5678]: Shutting down

@@ -96,6 +96,7 @@ string_intern_t *initStringIntern(void)
     intern->pools->size = STRING_POOL_SIZE;
     intern->pools->used = 0;
     intern->pools->next = NULL;
+    newHashKey(intern->key);
     intern->total_strings = 0;
     intern->total_memory = STRING_POOL_SIZE;
 
@@ -157,29 +158,29 @@ void freeStringIntern(string_intern_t *intern)
 static void *allocFromPool(string_intern_t *intern, size_t size)
 {
     string_pool_t *pool = intern->pools;
+    size_t pool_size = STRING_POOL_SIZE;
     void *result;
 
     /* Align to 8-byte boundary for performance */
-    size = (size + 7) & ~7;
+    size = (size + 7) & ~(size_t)7;
 
-    /* Find pool with enough space */
-    while (pool && pool->used + size > pool->size) {
-        if (!pool->next) {
-            /* Create new pool */
-            if ((pool->next = (string_pool_t *)XMALLOC(sizeof(string_pool_t))) == NULL) {
-                return NULL;
-            }
-            if ((pool->next->memory = (char *)XMALLOC(STRING_POOL_SIZE)) == NULL) {
-                XFREE(pool->next);
-                pool->next = NULL;
-                return NULL;
-            }
-            pool->next->size = STRING_POOL_SIZE;
-            pool->next->used = 0;
-            pool->next->next = NULL;
-            intern->total_memory += STRING_POOL_SIZE;
+    if (size > pool->size - pool->used) {
+        /* Start a new pool. Do not search the full ones, that gets slower
+           with each pool. */
+        if (size > pool_size)
+            pool_size = size;
+        if ((pool = (string_pool_t *)XMALLOC(sizeof(string_pool_t))) == NULL) {
+            return NULL;
         }
-        pool = pool->next;
+        if ((pool->memory = (char *)XMALLOC(pool_size)) == NULL) {
+            XFREE(pool);
+            return NULL;
+        }
+        pool->size = pool_size;
+        pool->used = 0;
+        pool->next = intern->pools;
+        intern->pools = pool;
+        intern->total_memory += pool_size;
     }
 
     /* Allocate from current pool */
@@ -194,7 +195,7 @@ static void *allocFromPool(string_intern_t *intern, size_t size)
  *
  * DESCRIPTION:
  *   Interns a string with known length for optimal performance.
- *   Uses FNV-1a hash for fast comparison and efficient distribution.
+ *   Uses keyedHash() for fast comparison and efficient distribution.
  *
  * PARAMETERS:
  *   intern - String interning system
@@ -212,16 +213,16 @@ static void *allocFromPool(string_intern_t *intern, size_t size)
  ****/
 const char *internStringLen(string_intern_t *intern, const char *str, size_t len)
 {
-    uint32_t hash;
+    uint64_t hash;
     uint32_t bucket;
     interned_string_t *entry;
     size_t total_size;
 
     if (!intern || !str) return NULL;
 
-    /* Compute FNV-1a hash */
-    hash = fnv1aHash(str, len);
-    bucket = hash % intern->hash_size;
+    /* The values are log data, use the hash with the random key */
+    hash = keyedHash(intern->key, str, len);
+    bucket = (uint32_t)hash & (intern->hash_size - 1);
 
     /* Search for existing string */
     entry = intern->hash_table[bucket];
@@ -230,7 +231,6 @@ const char *internStringLen(string_intern_t *intern, const char *str, size_t len
             entry->length == len &&
             memcmp(entry->data, str, len) == 0) {
             /* Found existing string */
-            entry->ref_count++;
             return entry->data;
         }
         entry = entry->next;
@@ -245,7 +245,6 @@ const char *internStringLen(string_intern_t *intern, const char *str, size_t len
     /* Initialize entry */
     entry->hash = hash;
     entry->length = len;
-    entry->ref_count = 1;
     entry->next = intern->hash_table[bucket];
     memcpy(entry->data, str, len);
     entry->data[len] = '\0'; /* Ensure null termination */
@@ -255,7 +254,7 @@ const char *internStringLen(string_intern_t *intern, const char *str, size_t len
     intern->total_strings++;
     
     /* Check if we need to resize hash table */
-    if (intern->total_strings > intern->hash_size * INTERN_HASH_MAX_LOAD_FACTOR) {
+    if (intern->total_strings / INTERN_HASH_MAX_LOAD_FACTOR >= intern->hash_size) {
         resizeInternHashTable(intern);
     }
 
@@ -311,8 +310,7 @@ int resizeInternHashTable(string_intern_t *intern)
     old_size = intern->hash_size;
     new_size = old_size * 2;
     
-    /* Prevent excessive memory usage - cap at 1M buckets */
-    if (new_size > 1048576) return 0;
+    if (old_size >= INTERN_HASH_MAX_SIZE) return 0;
     
     /* Allocate new hash table */
     new_table = (interned_string_t **)XMALLOC(sizeof(interned_string_t *) * new_size);
@@ -330,7 +328,7 @@ int resizeInternHashTable(string_intern_t *intern)
             next = entry->next;
             
             /* Calculate new bucket */
-            uint32_t new_bucket = entry->hash % new_size;
+            uint32_t new_bucket = (uint32_t)entry->hash & (new_size - 1);
             
             /* Insert into new table */
             entry->next = new_table[new_bucket];
@@ -348,30 +346,4 @@ int resizeInternHashTable(string_intern_t *intern)
     XFREE(old_table);
     
     return 1;
-}
-
-/****
- *
- * Get string interning statistics
- *
- * DESCRIPTION:
- *   Returns statistics about the string interning system for monitoring
- *   and debugging purposes.
- *
- * PARAMETERS:
- *   intern - String interning system
- *   num_strings - Output: number of unique interned strings
- *   memory_used - Output: total memory used by pools
- *
- ****/
-void getInternStats(string_intern_t *intern, uint32_t *num_strings, size_t *memory_used)
-{
-    if (!intern) {
-        if (num_strings) *num_strings = 0;
-        if (memory_used) *memory_used = 0;
-        return;
-    }
-
-    if (num_strings) *num_strings = intern->total_strings;
-    if (memory_used) *memory_used = intern->total_memory;
 }

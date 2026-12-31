@@ -19,10 +19,11 @@ import os
 from collections import namedtuple
 
 __all__ = ["Templater", "Template", "Field", "Parsed", "TmpltrError", "Cancelled", "version",
-           "EMPTY", "NEW", "KNOWN", "IGNORED", "MATCH", "NO_MATCH"]
+           "EMPTY", "NEW", "KNOWN", "IGNORED", "MATCH", "NO_MATCH",
+           "LIMIT"]
 
 # results of Templater.process_line()
-EMPTY, NEW, KNOWN, IGNORED, MATCH, NO_MATCH = range(6)
+EMPTY, NEW, KNOWN, IGNORED, MATCH, NO_MATCH, LIMIT = range(7)
 
 _ERR_CANCELLED = -4
 
@@ -68,6 +69,8 @@ def _load():
             ("set_cluster", num, [ptr, num]),
             ("set_cluster_depth", num, [ptr, num]),
             ("set_greedy", num, [ptr, num]),
+            ("set_max_templates", num, [ptr, ctypes.c_uint64]),
+            ("set_max_memory", num, [ptr, ctypes.c_uint64]),
             ("set_debug", num, [ptr, num]),
             ("set_log_callback", num, [ptr, _LOG_FN, ptr]),
             ("set_match_callback", num, [ptr, _MATCH_FN, ptr]),
@@ -85,6 +88,8 @@ def _load():
             ("line_count", ctypes.c_uint64, [ptr]),
             ("match_count", ctypes.c_uint64, [ptr]),
             ("template_count", ctypes.c_uint64, [ptr]),
+            ("dropped_count", ctypes.c_uint64, [ptr]),
+            ("memory_used", ctypes.c_uint64, [ptr]),
             ("parse_line", num, [ptr, text, ctypes.c_size_t]),
             ("parsed_template", text, [ptr]),
             ("parsed_field", text, [ptr, ctypes.c_uint, text])):
@@ -118,12 +123,17 @@ class Templater:
     on_progress(lines, bytes) is called every progress_interval lines while a
     file is processed. Return True to stop, which raises Cancelled.
 
+    After max_templates templates, lines with a new template are only counted,
+    see dropped_count. max_memory is the same for the bytes that the templates
+    use, see memory_used. 0 is no limit, None is the default of the library.
+
     An exception in a callback is raised again by the method that caused it.
     Do not use one object in two threads at the same time.
     """
 
     def __init__(self, cluster=False, cluster_depth=None, greedy=False, debug=0,
-                 on_match=None, on_log=None, on_progress=None, progress_interval=10000):
+                 on_match=None, on_log=None, on_progress=None, progress_interval=10000,
+                 max_templates=None, max_memory=None):
         self._ctx = None
         self._raised = None
         self._callbacks = []
@@ -135,6 +145,14 @@ class Templater:
         self._call("set_debug", debug)
         if cluster_depth is not None:
             self._call("set_cluster_depth", cluster_depth)
+        if max_templates is not None:
+            if max_templates < 0:
+                raise ValueError("max_templates must be 0 or more")
+            self._call("set_max_templates", max_templates)
+        if max_memory is not None:
+            if max_memory < 0:
+                raise ValueError("max_memory must be 0 or more")
+            self._call("set_max_memory", max_memory)
         if on_match:
             self._callback("set_match_callback", _MATCH_FN(
                 lambda line, size, user: self._guard(on_match, _decode(line))))
@@ -272,3 +290,13 @@ class Templater:
     def template_count(self):
         """Number of templates collected."""
         return self._call("template_count")
+
+    @property
+    def dropped_count(self):
+        """Number of lines not collected because of max_templates or max_memory."""
+        return self._call("dropped_count")
+
+    @property
+    def memory_used(self):
+        """Bytes that the collected templates use."""
+        return self._call("memory_used")

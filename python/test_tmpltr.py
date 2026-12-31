@@ -85,6 +85,21 @@ class TemplaterTest(unittest.TestCase):
             with self.assertRaises(ZeroDivisionError):
                 t.process_file(self.path)
 
+    def test_limit(self):
+        with tmpltr.Templater(max_templates=1) as t:
+            self.assertEqual(t.process_line("hello"), tmpltr.NEW)
+            self.assertEqual(t.process_line("hello world"), tmpltr.LIMIT)
+            self.assertEqual((t.template_count, t.dropped_count), (1, 1))
+        with self.assertRaises(ValueError):
+            tmpltr.Templater(max_templates=-1)
+        with tmpltr.Templater(max_memory=2000) as t:
+            self.assertEqual(t.process_line("hello"), tmpltr.NEW)
+            self.assertEqual(t.process_line("." * 3000), tmpltr.LIMIT)
+            self.assertEqual(t.dropped_count, 1)
+            self.assertTrue(0 < t.memory_used <= 2000)
+        with self.assertRaises(ValueError):
+            tmpltr.Templater(max_memory=-1)
+
     def test_threads(self):
         counts = {}
 

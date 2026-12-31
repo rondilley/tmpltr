@@ -118,7 +118,7 @@ char *clusterTemplate(const char *template, metaData_t *md, char *oBuf, int bufS
             const char *fieldValue = firstValue + 1;
             for (i = 0; fieldValue[i] != 0 && wPos < bufSize - 1; i++)
             {
-              if (isprint(fieldValue[i]))
+              if (FAST_ISPRINT(fieldValue[i]))
               {
                 /* Single character - check space */
                 if (wPos < bufSize - 1) {
@@ -388,6 +388,27 @@ int trackFieldValue(struct tmpltr_s *ctx, struct Fields_s *field, const char *va
     default:
       return -1; /* Invalid storage type */
   }
+}
+
+/****
+ *
+ * Find if a field changes, without memory for the value
+ *
+ * This is for when the memory limit is reached. Only a field with one value is
+ * shown with its value, so it is sufficient to forget that value when a
+ * different one comes.
+ *
+ ****/
+int compareFieldValue(struct Fields_s *field, const char *value)
+{
+  if (field->count == 1 && field->tracking_enabled &&
+      strcmp(field->storage.inline_values[0], value) != 0)
+  {
+    field->is_variable = 1;
+    field->tracking_enabled = 0;
+    field->count = 0;
+  }
+  return 0;
 }
 
 /****

@@ -126,6 +126,7 @@ typedef struct {
   int chain;
   int match;
   int no_output;  /* Skip printing templates at end */
+  int safe_lines; /* Matching lines go to a terminal, hide control characters */
   int mode;
   int facility;
   int priority;

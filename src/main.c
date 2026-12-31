@@ -71,7 +71,7 @@ PRIVATE int safe_parse_int(const char *str, int min_val, int max_val, int *resul
   }
   
   /* Check if entire string was consumed */
-  if (*endptr != '\0') {
+  if (endptr == str || *endptr != '\0') {
     return FALSE;
   }
   
@@ -198,20 +198,107 @@ PRIVATE FILE *secure_fopen(const char *path, const char *mode)
  *
  ****/
 
+/****
+ *
+ * Log data comes from anybody, and control characters in it can change what a
+ * terminal shows or does. Write them as \xNN, and also bytes that are not UTF-8,
+ * because some terminals use 0x80 to 0x9f as control characters. Tabs stay.
+ *
+ ****/
+
+/* length of the character at s, 0 if it is not safe to show */
+PRIVATE size_t safe_char(const unsigned char *s, size_t len)
+{
+  size_t size, i;
+
+  if (s[0] < 0x80)
+    return (s[0] >= ' ' && s[0] != 0x7f) || s[0] == '\t';
+
+  if (s[0] >= 0xc2 && s[0] <= 0xdf)
+    size = 2;
+  else if (s[0] >= 0xe0 && s[0] <= 0xef)
+    size = 3;
+  else if (s[0] >= 0xf0 && s[0] <= 0xf4)
+    size = 4;
+  else
+    return 0;
+  if (len < size)
+    return 0;
+  for (i = 1; i < size; i++)
+    if ((s[i] & 0xc0) != 0x80)
+      return 0;
+  /* control characters U+0080 to U+009F, then values with too many bytes,
+     surrogates, and values that are too large */
+  if ((s[0] == 0xc2 && s[1] < 0xa0) || (s[0] == 0xe0 && s[1] < 0xa0) ||
+      (s[0] == 0xed && s[1] > 0x9f) || (s[0] == 0xf0 && s[1] < 0x90) ||
+      (s[0] == 0xf4 && s[1] > 0x8f))
+    return 0;
+  return size;
+}
+
+PRIVATE void write_safe(FILE *out, const char *text, size_t len)
+{
+  const unsigned char *s = (const unsigned char *)text;
+  size_t start = 0, pos = 0, size;
+
+  while (pos < len)
+  {
+    if ((size = safe_char(s + pos, len - pos)) > 0)
+    {
+      pos += size;
+      continue;
+    }
+    fwrite(s + start, 1, pos - start, out);
+    fprintf(out, "\\x%02x", s[pos]);
+    start = ++pos;
+  }
+  fwrite(s + start, 1, len - start, out);
+}
+
+/* names of files can also have control characters */
+PRIVATE void show_error(const char *name, const char *message)
+{
+  fputs("ERR - ", stderr);
+  if (name != NULL)
+  {
+    write_safe(stderr, name, strlen(name));
+    fputs(": ", stderr);
+  }
+  write_safe(stderr, message, strlen(message));
+  fputc('\n', stderr);
+}
+
 PRIVATE void show_message(int level, const char *message, void *user __attribute__((unused)))
 {
   if (level == TMPLTR_LOG_ERROR)
-    fprintf(stderr, "ERR - %s\n", message);
+    show_error(NULL, message);
   else if (level == TMPLTR_LOG_INFO)
-    fprintf(stderr, "%s\n", message);
+  {
+    write_safe(stderr, message, strlen(message));
+    fputc('\n', stderr);
+  }
   else
-    fputs(message, stdout);
+  {
+    /* these have their own line endings */
+    const char *end;
+
+    for (; (end = strchr(message, '\n')) != NULL; message = end + 1)
+    {
+      write_safe(stdout, message, (size_t)(end - message));
+      putchar('\n');
+    }
+    write_safe(stdout, message, strlen(message));
+  }
 }
 
-PRIVATE void show_match(const char *line, size_t len __attribute__((unused)),
-                        void *user __attribute__((unused)))
+PRIVATE void show_match(const char *line, size_t len, void *user __attribute__((unused)))
 {
-  printf("%s\n", line);
+  /* other programs must get the line as it is */
+  if (config->safe_lines)
+    write_safe(stdout, line, len);
+  else
+    fwrite(line, 1, len, stdout);
+  putchar('\n');
 }
 
 /* user is the line count at the last report */
@@ -230,16 +317,24 @@ PRIVATE int show_progress(uint64_t lines, uint64_t bytes __attribute__((unused))
 
 PRIVATE int show_template(const tmpltr_template_t *record, void *user __attribute__((unused)))
 {
+  const char *pattern;
+
   /* save template if -w was used */
   if (config->outFile_st != NULL)
     fprintf(config->outFile_st, "%s\n", record->pattern);
 
-  if (record->clustered == NULL)
-    printf("%12lu %s||%s\n", (unsigned long)record->count, record->pattern, record->sample);
-  else if (record->count > 1)
-    printf("%12lu %s||%s\n", (unsigned long)record->count, record->clustered, record->sample);
-  else
-    printf("%12lu %s\n", (unsigned long)record->count, record->clustered);
+  if (config->no_output)
+    return FALSE;
+
+  pattern = record->clustered != NULL ? record->clustered : record->pattern;
+  printf("%12lu ", (unsigned long)record->count);
+  write_safe(stdout, pattern, strlen(pattern));
+  if (record->clustered == NULL || record->count > 1)
+  {
+    fputs("||", stdout);
+    write_safe(stdout, record->sample, strlen(record->sample));
+  }
+  putchar('\n');
 
   return FALSE;
 }
@@ -255,7 +350,9 @@ int main(int argc, char *argv[])
   PRIVATE int c = 0;
   tmpltr_t *ctx;
   uint64_t reported = 0;
+  const char *outPath = NULL;
   int number;
+  int status = EXIT_SUCCESS;
 
 #ifndef DEBUG
   struct rlimit rlim;
@@ -296,6 +393,8 @@ int main(int argc, char *argv[])
         {"help", no_argument, 0, 'h'},
         {"cnum", required_argument, 0, 'n'},
         {"templates", required_argument, 0, 't'},
+        {"max-templates", required_argument, 0, 'T'},
+        {"max-memory", required_argument, 0, 'S'},
         {"write", required_argument, 0, 'w'},
         {"match", required_argument, 0, 'm'},
         {"matchfile", required_argument, 0, 'M'},
@@ -304,9 +403,9 @@ int main(int argc, char *argv[])
         {"quiet", no_argument, 0, 'q'},
         {"no-output", no_argument, 0, 'q'},
         {0, no_argument, 0, 0}};
-    c = getopt_long(argc, argv, "vd:hn:t:w:cCgm:M:l:L:q", long_options, &option_index);
+    c = getopt_long(argc, argv, "vd:hn:t:T:S:w:cgm:M:l:L:q", long_options, &option_index);
 #else
-    c = getopt(argc, argv, "vd:htn::w:cgm:M:l:L:q");
+    c = getopt(argc, argv, "vd:hn:t:T:S:w:cgm:M:l:L:q");
 #endif
 
     if (c == -1)
@@ -361,6 +460,24 @@ int main(int argc, char *argv[])
       }
       break;
 
+    case 'T':
+      /* limit the number of templates */
+      if (!safe_parse_int(optarg, 0, INT_MAX, &number)) {
+        fprintf(stderr, "ERR - Invalid number of templates: %s (must be 0-%d)\n", optarg, INT_MAX);
+        return (EXIT_FAILURE);
+      }
+      tmpltr_set_max_templates(ctx, (uint64_t)number);
+      break;
+
+    case 'S':
+      /* limit the memory for templates, in MB */
+      if (!safe_parse_int(optarg, 0, INT_MAX, &number)) {
+        fprintf(stderr, "ERR - Invalid memory size: %s (must be 0-%d)\n", optarg, INT_MAX);
+        return (EXIT_FAILURE);
+      }
+      tmpltr_set_max_memory(ctx, (uint64_t)number * 1024 * 1024);
+      break;
+
     case 'h':
       /* show help info */
       print_help();
@@ -371,11 +488,7 @@ int main(int argc, char *argv[])
       if (!validate_file_path(optarg)) {
         return (EXIT_FAILURE);
       }
-      if ((config->outFile_st = secure_fopen(optarg, "w")) == NULL)
-      {
-        fprintf(stderr, "ERR - Unable to open template file for write [%s]\n", optarg);
-        return (EXIT_FAILURE);
-      }
+      outPath = optarg;
       break;
 
     case 'M':
@@ -434,8 +547,17 @@ int main(int argc, char *argv[])
       break;
 
     default:
-      fprintf(stderr, "Unknown option code [0%o]\n", c);
+      /* getopt already showed the problem */
+      fprintf(stderr, "ERR - Invalid option, use \"%s -h\" to show the options\n", PACKAGE);
+      return (EXIT_FAILURE);
     }
+  }
+
+  /* this makes the file empty, so do it only if all options are good */
+  if (outPath != NULL && (config->outFile_st = secure_fopen(outPath, "w")) == NULL)
+  {
+    fprintf(stderr, "ERR - Unable to open template file for write [%s]\n", outPath);
+    return (EXIT_FAILURE);
   }
 
   /* check dirs and files for danger */
@@ -473,6 +595,8 @@ int main(int argc, char *argv[])
    * get to work
    */
 
+  config->safe_lines = isatty(STDOUT_FILENO);
+
   /* process all the files */
   while (optind < argc)
   {
@@ -487,7 +611,11 @@ int main(int argc, char *argv[])
     else
       c = tmpltr_process_file(ctx, argv[optind]);
     if (c != TMPLTR_OK)
-      fprintf(stderr, "ERR - %s\n", tmpltr_last_error(ctx));
+    {
+      /* go on with the other files, but report it at the end */
+      show_error(argv[optind], tmpltr_last_error(ctx));
+      status = EXIT_FAILURE;
+    }
     optind++;
   }
 
@@ -498,20 +626,45 @@ int main(int argc, char *argv[])
   else
   {
     /* print the templates we have found */
-    if (!config->no_output) {
+    if (!config->no_output || config->outFile_st != NULL)
       tmpltr_foreach(ctx, show_template, NULL);
-    } else {
+    if (config->no_output && config->outFile_st == NULL) {
       fprintf(stderr, "Template processing complete. Use without -q to see results.\n");
     }
+  }
+
+  /* these lines can be the ones that somebody looks for */
+  if (tmpltr_dropped_count(ctx) > 0)
+  {
+    fprintf(stderr, "ERR - %llu lines have other templates and are not in the result, see options -T and -S\n",
+            (unsigned long long)tmpltr_dropped_count(ctx));
+    status = EXIT_FAILURE;
   }
 
   /*
    * finished with the work
    */
 
+  /* an incomplete result must not look like a good one, for example if the
+     disk is full */
+  if (fflush(stdout) != 0 || ferror(stdout))
+  {
+    fprintf(stderr, "ERR - Unable to write output\n");
+    status = EXIT_FAILURE;
+  }
+  if (config->outFile_st != NULL)
+  {
+    if (ferror(config->outFile_st) | (fclose(config->outFile_st) != 0))
+    {
+      fprintf(stderr, "ERR - Unable to write template file\n");
+      status = EXIT_FAILURE;
+    }
+    config->outFile_st = NULL;
+  }
+
   cleanup(ctx);
 
-  return (EXIT_SUCCESS);
+  return (status);
 }
 
 /*****
@@ -548,7 +701,10 @@ PRIVATE void print_help(void)
   fprintf(stderr, " -m|--match {template}  show all lines that match {template}\n");
   fprintf(stderr, " -M|--matchfile {fname} show all the lines that match templates in {fname}\n");
   fprintf(stderr, " -n|--cnum {num}        max cluster args [default: %d]\n", TMPLTR_DEFAULT_CLUSTER_DEPTH);
+  fprintf(stderr, " -q|--quiet             do not show the templates, -w still saves them\n");
+  fprintf(stderr, " -S|--max-memory {MB}   most memory for templates, 0 is no limit [default: %d]\n", TMPLTR_DEFAULT_MAX_MEMORY / 1048576);
   fprintf(stderr, " -t|--templates {file}  load templates to ignore\n");
+  fprintf(stderr, " -T|--max-templates {num} most templates to collect, 0 is no limit [default: %d]\n", TMPLTR_DEFAULT_MAX_TEMPLATES);
   fprintf(stderr, " -v|--version           display version information\n");
   fprintf(stderr, " -w|--write {file}      save templates to file\n");
   fprintf(stderr, " filename               one or more files to process, use '-' to read from stdin\n");
@@ -562,7 +718,10 @@ PRIVATE void print_help(void)
   fprintf(stderr, " -m {template} show all lines that match {template}\n");
   fprintf(stderr, " -M {fname}    show all the lines that match templates in {fname}\n");
   fprintf(stderr, " -n {num}      max cluster args [default: %d]\n", TMPLTR_DEFAULT_CLUSTER_DEPTH);
+  fprintf(stderr, " -q            do not show the templates, -w still saves them\n");
+  fprintf(stderr, " -S {MB}       most memory for templates, 0 is no limit [default: %d]\n", TMPLTR_DEFAULT_MAX_MEMORY / 1048576);
   fprintf(stderr, " -t {file}     load templates to ignore\n");
+  fprintf(stderr, " -T {num}      most templates to collect, 0 is no limit [default: %d]\n", TMPLTR_DEFAULT_MAX_TEMPLATES);
   fprintf(stderr, " -v            display version information\n");
   fprintf(stderr, " -w {file}     save templates to file\n");
   fprintf(stderr, " filename      one or more files to process, use '-' to read from stdin\n");

@@ -99,7 +99,7 @@
 #define FIELD_TYPE_URL_TOK 'u'
 #define FIELD_TYPE_BASE64_TOK 'b'
 
-/* MAX_FIELD_POS and MAX_FIELD_LEN are in context.h */
+/* the limits are in context.h */
 
 /****
  *
@@ -115,8 +115,7 @@
 
 void initParser(parser_t *p, const struct tmpltr_s *ctx);
 void deInitParser(parser_t *p);
-int parseLine(parser_t *p, const char *line);
+int parseLine(parser_t *p, const char *line, size_t lineLen);
 const char *getParsedFieldPtr(const parser_t *p, const unsigned int fieldNum);
-void showCounts(const parser_t *p);
 
 #endif /* end of PARSER_DOT_H */

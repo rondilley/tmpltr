@@ -1,0 +1,4 @@
+Value: 0xDeAdBeEf should be string
+Value: 0xDEADBEEF should be hex
+Value: 0xdeadbeef should be hex
+Value: 0xBaDc0De should be string

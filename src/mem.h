@@ -32,12 +32,7 @@
   } while (0)
 #define XFREE_ALL() xfree_all_(__FILE__, __LINE__)
 #define XMEMSET(s, c, n) xmemset_(s, c, n, __FILE__, __LINE__)
-#define XMEMCPY(d, s, n) xmemcpy_(d, s, n, __FILE__, __LINE__)
 #define XREALLOC(s, n) xrealloc_(s, n, __FILE__, __LINE__)
-#define XSTRDUP(s) xstrdup_(s, __FILE__, __LINE__)
-#define XSTRCPY(d, s) xstrcpy_(d, s, __FILE__, __LINE__)
-#define XSTRNCPY(d, s, n) xstrncpy_(d, s, n, __FILE__, __LINE__)
-#define XMEMCMP(s1, s2, n) xmemcmp_(s1, s2, n, __FILE__, __LINE__)
 
 /****
  *
@@ -76,7 +71,7 @@
 struct Mem_s
 {
   void *buf_ptr;
-  unsigned int buf_size;
+  size_t buf_size;
   int status;
   struct Mem_s *prev;
   struct Mem_s *next;
@@ -88,27 +83,13 @@ struct Mem_s
  *
  ****/
 
-char *copy_argv(char *argv[]);
-void *xmalloc_(int size, const char *filename, const int linenumber);
-void *xrealloc_(void *ptr, int size, const char *filename,
+void *xmalloc_(const size_t size, const char *filename, const int linenumber);
+void *xrealloc_(void *ptr, size_t size, const char *filename,
                 const int linenumber);
-void *xmemset_(void *ptr, const char value, const int size,
+void *xmemset_(void *ptr, const char value, const size_t size,
                const char *filename, const int linenumber);
-void *xmemcpy_(void *d_ptr, const void *s_ptr, const int size, const char *filename,
-               const int linenumber);
 
-char *xmemncpy_(char *d_ptr, const char *s_ptr, const size_t len __attribute__((unused)),
-                const int size, const char *filename __attribute__((unused)), const int linenumber __attribute__((unused)));
-int xmemcmp_(const void *s1, const void *s2, size_t n, const char *filename,
-             const int linenumber);
 void xfree_(void *ptr, const char *filename, const int linenumber);
 void xfree_all_(const char *filename, const int linenumber);
-char *xstrdup_(const char *str, const char *filename, const int linenumber);
-void xgrow_(void **old, int elementSize, int *oldCount, int newCount,
-            char *filename, const int linenumber);
-char *xstrcpy_(char *d_ptr, const char *s_ptr, const char *filename,
-               const int linenumber);
-char *xstrncpy_(char *d_ptr, const char *s_ptr, const size_t len,
-                const char *filename, const int linenumber);
 
 #endif /* end of UTIL_DOT_H */

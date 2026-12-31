@@ -29,6 +29,9 @@
 #include "hash.h"
 #include "mem.h"
 #include <stdint.h>
+#ifdef HAVE_SYS_RANDOM_H
+#include <sys/random.h>
+#endif
 
 /****
  *
@@ -47,6 +50,9 @@ static const size_t hashPrimes[] = {
 /* FNV-1a hash constants */
 #define FNV_OFFSET_BASIS 2166136261U
 #define FNV_PRIME 16777619U
+
+/* Initial number of index entries, must be a power of 2 */
+#define INDEX_SIZE 1024
 
 /* Memory pool constants */
 #define POOL_SIZE 1024
@@ -125,6 +131,141 @@ uint32_t fnv1aHash(const char *keyString, int keyLen)
 
 /****
  *
+ * Make a random key for keyedHash()
+ *
+ ****/
+
+void newHashKey(uint64_t key[2])
+{
+  ssize_t ret;
+  int fd;
+
+#ifdef HAVE_GETENTROPY
+  if (getentropy(key, 2 * sizeof(uint64_t)) == 0)
+    return;
+#endif
+
+  if ((fd = open("/dev/urandom", O_RDONLY)) != -1)
+  {
+    do
+    {
+      ret = read(fd, key, 2 * sizeof(uint64_t));
+    } while (ret < 0 && errno == EINTR);
+    close(fd);
+    if (ret == (ssize_t)(2 * sizeof(uint64_t)))
+      return;
+  }
+
+  /* not a good key, but better than one that is known */
+  key[0] = (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32);
+  key[1] = (uint64_t)(uintptr_t)key ^ ((uint64_t)clock() << 40);
+}
+
+/****
+ *
+ * SipHash-1-3, a fast hash that cannot be predicted without the key
+ *
+ ****/
+
+#define ROTL64(x, b) (((x) << (b)) | ((x) >> (64 - (b))))
+#define SIPROUND          \
+  do                      \
+  {                       \
+    v0 += v1;             \
+    v1 = ROTL64(v1, 13);  \
+    v1 ^= v0;             \
+    v0 = ROTL64(v0, 32);  \
+    v2 += v3;             \
+    v3 = ROTL64(v3, 16);  \
+    v3 ^= v2;             \
+    v0 += v3;             \
+    v3 = ROTL64(v3, 21);  \
+    v3 ^= v0;             \
+    v2 += v1;             \
+    v1 = ROTL64(v1, 17);  \
+    v1 ^= v2;             \
+    v2 = ROTL64(v2, 32);  \
+  } while (0)
+
+uint64_t keyedHash(const uint64_t key[2], const char *data, size_t len)
+{
+  uint64_t v0 = key[0] ^ 0x736f6d6570736575ULL;
+  uint64_t v1 = key[1] ^ 0x646f72616e646f6dULL;
+  uint64_t v2 = key[0] ^ 0x6c7967656e657261ULL;
+  uint64_t v3 = key[1] ^ 0x7465646279746573ULL;
+  uint64_t block, last = (uint64_t)len << 56;
+  size_t i;
+
+  /* the byte order does not matter, hashes stay inside of the process */
+  for (i = len / 8; i > 0; i--, data += 8)
+  {
+    memcpy(&block, data, 8);
+    v3 ^= block;
+    SIPROUND;
+    v0 ^= block;
+  }
+  for (i = 0; i < (len & 7); i++)
+    last |= (uint64_t)(unsigned char)data[i] << (8 * i);
+
+  v3 ^= last;
+  SIPROUND;
+  v0 ^= last;
+  v2 ^= 0xff;
+  SIPROUND;
+  SIPROUND;
+  SIPROUND;
+  return v0 ^ v1 ^ v2 ^ v3;
+}
+
+/****
+ *
+ * Lookup index
+ *
+ ****/
+
+/* returns the entry of a key, or the free entry where it belongs */
+static struct hashIndex_s *findEntry(const struct hash_s *hash, uint64_t value, const char *keyString, int keyLen)
+{
+  size_t mask = hash->indexSize - 1;
+  size_t i = (size_t)value & mask;
+  struct hashIndex_s *entry;
+
+  while ((entry = &hash->index[i])->record != NULL)
+  {
+    if (entry->hash == value && entry->record->keyLen == keyLen &&
+        memcmp(entry->record->keyString, keyString, (size_t)keyLen) == 0)
+      break;
+    i = (i + 1) & mask;
+  }
+  return entry;
+}
+
+static int growIndex(struct hash_s *hash)
+{
+  size_t size = hash->indexSize * 2;
+  size_t i, j;
+  struct hashIndex_s *index;
+
+  if (size > SIZE_MAX / sizeof(struct hashIndex_s) ||
+      (index = (struct hashIndex_s *)XMALLOC(size * sizeof(struct hashIndex_s))) == NULL)
+    return FALSE;
+
+  for (i = 0; i < hash->indexSize; i++)
+  {
+    if (hash->index[i].record == NULL)
+      continue;
+    for (j = (size_t)hash->index[i].hash & (size - 1); index[j].record != NULL; j = (j + 1) & (size - 1))
+      ;
+    index[j] = hash->index[i];
+  }
+  XFREE(hash->index);
+  hash->index = index;
+  hash->indexSize = size;
+  return TRUE;
+}
+
+/****
+ *
  * Initialize hash table
  *
  ****/
@@ -160,12 +301,19 @@ struct hash_s *initHash(uint32_t hashSize, const struct tmpltr_s *ctx)
     XFREE(tmpHash);
     return NULL;
   }
-  XMEMSET(tmpHash->buckets, 0, sizeof(struct hashRec_s *) * tmpHash->size);
+
+  /* Allocate lookup index */
+  if ((tmpHash->index = (struct hashIndex_s *)XMALLOC(sizeof(struct hashIndex_s) * INDEX_SIZE)) == NULL) {
+    tmpltrLog(ctx, TMPLTR_LOG_ERROR, "Unable to allocate hash index");
+    XFREE(tmpHash->buckets);
+    XFREE(tmpHash);
+    return NULL;
+  }
+  tmpHash->indexSize = INDEX_SIZE;
+  newHashKey(tmpHash->key);
   
   tmpHash->ctx = ctx;
   tmpHash->pools = NULL;
-  tmpHash->totalRecords = 0;
-  tmpHash->maxDepth = 0;
   
 #ifdef DEBUG
   if (tmpHash->ctx->debug >= 4)
@@ -203,6 +351,9 @@ void freeHash(struct hash_s *hash)
     XFREE(hash->buckets);
   }
   
+  if (hash->index != NULL)
+    XFREE(hash->index);
+
   /* Free memory pools */
   freePools(hash);
   
@@ -217,10 +368,10 @@ void freeHash(struct hash_s *hash)
 
 struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, int keyLen, void *data)
 {
-  uint32_t hashValue;
+  uint64_t value;
   uint32_t bucket;
-  struct hashRec_s *record, *newRecord;
-  uint16_t depth = 0;
+  struct hashRec_s *newRecord;
+  struct hashIndex_s *entry;
   
   if (!hash || !keyString)
     return NULL;
@@ -228,23 +379,17 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
   if (keyLen == 0)
     keyLen = strlen(keyString) + 1;
     
-  /* Calculate hash and bucket */
-  hashValue = fnv1aHash(keyString, keyLen);
-  bucket = hashValue % hash->size;
-  
   /* Check for existing record */
-  record = hash->buckets[bucket];
-  while (record) {
-    if (record->hashValue == hashValue &&
-        record->keyLen == keyLen &&
-        XMEMCMP(record->keyString, keyString, keyLen) == 0) {
-      /* Found existing record - update access time */
-      record->accessCount++;
-      return NULL; /* Duplicate */
-    }
-    record = record->next;
-    depth++;
+  value = keyedHash(hash->key, keyString, (size_t)keyLen);
+  if (findEntry(hash, value, keyString, keyLen)->record != NULL)
+    return NULL; /* Duplicate */
+  
+  /* The index must have free entries or a lookup does not end */
+  if (((size_t)hash->totalRecords + 1) * 2 > hash->indexSize && !growIndex(hash)) {
+    tmpltrLog(hash->ctx, TMPLTR_LOG_ERROR, "Unable to grow hash index");
+    return NULL;
   }
+  entry = findEntry(hash, value, keyString, keyLen);
   
   /* Allocate new record from pool */
   if ((newRecord = allocHashRecord(hash)) == NULL) {
@@ -253,32 +398,30 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
   }
   
   /* Allocate and copy key string */
-  if ((newRecord->keyString = (char *)XMALLOC(keyLen)) == NULL) {
+  if ((newRecord->keyString = (char *)XMALLOC((size_t)keyLen)) == NULL) {
     tmpltrLog(hash->ctx, TMPLTR_LOG_ERROR, "Unable to allocate key string");
     return NULL;
   }
-  XMEMCPY(newRecord->keyString, keyString, keyLen);
+  memcpy(newRecord->keyString, keyString, (size_t)keyLen);
   
   /* Initialize record */
   newRecord->keyLen = keyLen;
-  newRecord->hashValue = hashValue;
+  newRecord->hashValue = fnv1aHash(keyString, keyLen);
   newRecord->data = data;
-  newRecord->accessCount = 1;
-  newRecord->modifyCount = 0;
   
-  /* Add to front of bucket chain */
+  /* Add to front of bucket chain, the chain is not searched */
+  bucket = newRecord->hashValue % hash->size;
   newRecord->next = hash->buckets[bucket];
   hash->buckets[bucket] = newRecord;
   
-  /* Update statistics */
+  entry->hash = value;
+  entry->record = newRecord;
   hash->totalRecords++;
-  if (depth > hash->maxDepth)
-    hash->maxDepth = depth;
     
 #ifdef DEBUG
   if (hash->ctx->debug >= 4)
-    tmpltrDebug(hash->ctx, "DEBUG - Added hash record [bucket:%u, depth:%u, total:%u]\n",
-           bucket, depth, hash->totalRecords);
+    tmpltrDebug(hash->ctx, "DEBUG - Added hash record [bucket:%u, total:%u]\n",
+           bucket, hash->totalRecords);
 #endif
   
   return newRecord;
@@ -292,46 +435,13 @@ struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, i
 
 struct hashRec_s *getHashRecord(struct hash_s *hash, const char *keyString, int keyLen)
 {
-  uint32_t hashValue;
-  uint32_t bucket;
-  struct hashRec_s *record;
-  
   if (!hash || !keyString)
     return NULL;
     
   if (keyLen == 0)
     keyLen = strlen(keyString) + 1;
     
-  /* Calculate hash and bucket */
-  hashValue = fnv1aHash(keyString, keyLen);
-  bucket = hashValue % hash->size;
-  
-  /* Search bucket chain */
-  record = hash->buckets[bucket];
-  while (record) {
-    if (record->hashValue == hashValue &&
-        record->keyLen == keyLen &&
-        XMEMCMP(record->keyString, keyString, keyLen) == 0) {
-      /* Found record - update access info */
-      record->accessCount++;
-      return record;
-    }
-    record = record->next;
-  }
-  
-  return NULL; /* Not found */
-}
-
-/****
- *
- * Get hash data
- *
- ****/
-
-void *getHashData(struct hash_s *hash, const char *keyString, int keyLen)
-{
-  struct hashRec_s *record = getHashRecord(hash, keyString, keyLen);
-  return record ? record->data : NULL;
+  return findEntry(hash, keyedHash(hash->key, keyString, (size_t)keyLen), keyString, keyLen)->record;
 }
 
 /****
@@ -373,120 +483,41 @@ int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *ha
  *
  ****/
 
-struct hash_s *dyGrowHash(struct hash_s *oldHash)
+struct hash_s *dyGrowHash(struct hash_s *hash)
 {
-  struct hash_s *newHash;
-  uint32_t bucket;
-  struct hashRec_s *record, *next, *newRecord;
+  uint32_t bucket, newBucket, newSize;
+  struct hashRec_s **buckets;
+  struct hashRec_s *record, *next;
   
-  if (!oldHash || oldHash->primeOff >= (sizeof(hashPrimes)/sizeof(hashPrimes[0]) - 2))
-    return oldHash;
+  if (!hash || hash->primeOff >= (sizeof(hashPrimes)/sizeof(hashPrimes[0]) - 2))
+    return hash;
     
-  /* Create new larger hash */
-  if ((newHash = initHash(hashPrimes[oldHash->primeOff + 1], oldHash->ctx)) == NULL) {
-    tmpltrLog(oldHash->ctx, TMPLTR_LOG_ERROR, "Unable to allocate new hash");
-    return oldHash;
+  /* Without memory the hash still works, only the chains get longer */
+  newSize = (uint32_t)hashPrimes[hash->primeOff + 1];
+  if ((buckets = (struct hashRec_s **)XMALLOC(sizeof(struct hashRec_s *) * newSize)) == NULL) {
+    tmpltrLog(hash->ctx, TMPLTR_LOG_ERROR, "Unable to allocate new hash");
+    return hash;
   }
   
-  /* Rehash all records */
-  for (bucket = 0; bucket < oldHash->size; bucket++) {
-    record = oldHash->buckets[bucket];
-    while (record) {
+  /* Move all records */
+  for (bucket = 0; bucket < hash->size; bucket++) {
+    for (record = hash->buckets[bucket]; record; record = next) {
       next = record->next;
-      
-      /* Recalculate bucket in new table */
-      uint32_t newBucket = record->hashValue % newHash->size;
-      
-      /* Allocate new record */
-      if ((newRecord = allocHashRecord(newHash)) == NULL) {
-        tmpltrLog(oldHash->ctx, TMPLTR_LOG_ERROR, "Failed to allocate during grow");
-        freeHash(newHash);
-        return oldHash;
-      }
-      
-      /* Copy record (shallow copy of data pointer) */
-      newRecord->keyLen = record->keyLen;
-      newRecord->hashValue = record->hashValue;
-      newRecord->data = record->data;
-      newRecord->accessCount = record->accessCount;
-      newRecord->modifyCount = record->modifyCount;
-      
-      /* Allocate and copy key */
-      if ((newRecord->keyString = (char *)XMALLOC(record->keyLen)) == NULL) {
-        tmpltrLog(oldHash->ctx, TMPLTR_LOG_ERROR, "Failed to allocate key during grow");
-        freeHash(newHash);
-        return oldHash;
-      }
-      XMEMCPY(newRecord->keyString, record->keyString, record->keyLen);
-      
-      /* Add to new hash bucket */
-      newRecord->next = newHash->buckets[newBucket];
-      newHash->buckets[newBucket] = newRecord;
-      newHash->totalRecords++;
-      
-      record = next;
+      newBucket = record->hashValue % newSize;
+      record->next = buckets[newBucket];
+      buckets[newBucket] = record;
     }
   }
   
 #ifdef DEBUG
-  if (oldHash->ctx->debug >= 2)
-    tmpltrDebug(oldHash->ctx, "DEBUG - Grew hash from %u to %u buckets\n", oldHash->size, newHash->size);
+  if (hash->ctx->debug >= 2)
+    tmpltrDebug(hash->ctx, "DEBUG - Grew hash from %u to %u buckets\n", hash->size, newSize);
 #endif
   
-  /* Free old hash */
-  freeHash(oldHash);
+  XFREE(hash->buckets);
+  hash->buckets = buckets;
+  hash->size = newSize;
+  hash->primeOff++;
   
-  return newHash;
-}
-
-/****
- *
- * Calculate hash value with length (compatibility wrapper)
- *
- ****/
-
-uint32_t calcHashWithLen(const char *keyString, int keyLen)
-{
-  return fnv1aHash(keyString, keyLen);
-}
-
-/****
- *
- * Calculate hash value (compatibility wrapper)
- *
- ****/
-
-uint32_t calcHash(uint32_t hashSize, const char *keyString)
-{
-  return fnv1aHash(keyString, strlen(keyString) + 1) % hashSize;
-}
-
-/****
- *
- * Hex conversion utility
- *
- ****/
-
-char *hexConvert(const char *keyString, int keyLen, char *buf, const int bufLen)
-{
-  int i, j = 0;
-  
-  for (i = 0; i < keyLen && j < bufLen - 3; i++) {
-    sprintf(buf + j, "%02x", (unsigned char)keyString[i]);
-    j += 2;
-  }
-  buf[j] = '\0';
-  
-  return buf;
-}
-
-/****
- *
- * Get hash size
- *
- ****/
-
-uint32_t getHashSize(struct hash_s *hash)
-{
-  return hash ? hash->size : 0;
+  return hash;
 }

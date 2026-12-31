@@ -45,11 +45,15 @@
  *
  ****/
 
-#define MAX_FIELD_POS 4096
-#define MAX_FIELD_LEN 32768
+/* longest line for the parser, so that positions in a template fit in an int */
+#define MAX_PARSE_LEN (INT_MAX / 4)
 
-/* longer templates are cut, both when they are collected and when compared */
-#define MAX_TEMPLATE_LEN 8191
+/* first number of fields, there is more space when that is necessary */
+#define FIRST_FIELDS 4096
+
+/* Clustering keeps values for this number of fields in a template. Each one needs
+   much more memory than its text, the other fields stay as they are. */
+#define MAX_TRACKED_FIELDS 4096
 
 /****
  *
@@ -58,33 +62,28 @@
  ****/
 
 struct hash_s;
-struct templateMatchList_s;
 struct ParserInterface_s;
+
+/* position of a field in the line */
+typedef struct {
+  int start;
+  int len;
+  char type;
+} fieldRef_t;
 
 typedef struct parser_s
 {
   const struct tmpltr_s *ctx;
-  char *fields[MAX_FIELD_POS]; /* 0 is the template */
+  char *template;
+  size_t template_size;
+  int template_len;
+  const char *line;             /* last parsed line, the fields are in it */
+  int count;                    /* fields in the line, including the template */
+  fieldRef_t *refs;             /* 0 is the template and not used */
+  int refs_size;
+  char *field_buf;              /* strings made by getParsedFieldPtr() */
+  size_t field_size;
   int out_of_memory;
-#ifdef DEBUG
-  size_t count_extract;
-  size_t count_string;
-  size_t count_char;
-  size_t count_ip4;
-  size_t count_ip6;
-  size_t count_mac;
-  size_t count_num_int;
-  size_t count_num_float;
-  size_t count_num_hex;
-  size_t count_dt;
-  size_t count_dt_syslog;
-  size_t count_dt_epoch;
-  size_t count_dt_iso8601;
-  size_t count_dt_apache;
-  size_t count_url;
-  size_t count_base64;
-  size_t count_static;
-#endif
 } parser_t;
 
 struct tmpltr_s
@@ -94,12 +93,13 @@ struct tmpltr_s
   int greedy;
   int cluster;
   int cluster_depth;
+  uint64_t max_templates; /* 0 is no limit */
+  uint64_t max_memory;    /* bytes, 0 is no limit */
   int match;
 
   /* state */
   struct hash_s *templates;
-  struct templateMatchList_s *match_head;
-  struct templateMatchList_s *match_tail;
+  struct hash_s *match_list;
   string_intern_t *intern;
   const struct ParserInterface_s *parser_ops;
   parser_t parser;
@@ -107,11 +107,16 @@ struct tmpltr_s
   uint64_t lines;
   uint64_t matches;
   uint64_t template_count;
+  uint64_t template_memory; /* bytes, without the strings in intern */
+  uint64_t dropped; /* lines after a limit */
 
   /* buffers */
   char *line_buf;
+  size_t line_len;  /* of the line that normalizeLine() made */
   size_t line_size;
   char *cluster_buf;
+  size_t cluster_size;
+  size_t longest_line; /* only for clustering */
   char error[512];
 
   /* callbacks */
@@ -136,7 +141,7 @@ void tmpltrDebug(const struct tmpltr_s *ctx, const char *format, ...)
     __attribute__((format(printf, 2, 3)));
 int tmpltrError(struct tmpltr_s *ctx, int code, const char *format, ...)
     __attribute__((format(printf, 3, 4)));
-int parseTemplate(struct tmpltr_s *ctx, const char *line);
+int parseTemplate(struct tmpltr_s *ctx, const char *line, size_t len);
 char *normalizeLine(struct tmpltr_s *ctx, const char *line, size_t len);
 
 #endif /* CONTEXT_DOT_H */

@@ -68,3 +68,6 @@ __pycache__/
 /python/build/
 /python/dist/
 *.egg-info/
+
+# Inputs that failed in "make test-fuzz"
+/tests/fuzz_failures/

@@ -1,7 +1,7 @@
 lib_LTLIBRARIES = libtmpltr.la
 bin_PROGRAMS = tmpltr
-check_PROGRAMS = check_libtmpltr
-TESTS = check_libtmpltr
+check_PROGRAMS = check_libtmpltr check_parser
+TESTS = check_libtmpltr check_parser
 include_HEADERS = ../include/libtmpltr.h
 
 # Everything except the command line. Only names marked TMPLTR_API are exported.
@@ -21,6 +21,11 @@ tmpltr_LDFLAGS = $(AM_LDFLAGS) -static @PIE_LDFLAGS@
 # uses the shared library, so it also finds functions that are not exported
 check_libtmpltr_SOURCES = check_libtmpltr.c
 check_libtmpltr_LDADD = libtmpltr.la -lpthread
+
+# includes parser.c to count how many times it reads each byte
+check_parser_SOURCES = check_parser.c libtmpltr.c tmpltr.c parser_interface.c match.c io.c mem.c hash.c char_class.c string_intern.c
+check_parser_CPPFLAGS = -DTMPLTR_BUILD
+EXTRA_check_parser_SOURCES = parser.c
 
 # High-performance compiler flags (configure keeps the ones the compiler supports)
 AM_CFLAGS = @OPT_CFLAGS@

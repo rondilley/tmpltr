@@ -42,7 +42,6 @@ PRIVATE ParserInterface parser = {
     .deinit = deInitParser,
     .parseLine = parseLine,
     .getParsedFieldPtr = getParsedFieldPtr,
-    .showCounts = showCounts,
     .supports_streaming = 0,
     .supports_zero_copy = 0,
     .supports_aggregation = 0
@@ -66,32 +65,3 @@ ParserInterface* getParser(ParserType type)
             return &parser; /* Default to legacy */
     }
 }
-
-void listParsers(void)
-{
-    fprintf(stderr, "Available parsers:\n");
-    fprintf(stderr, "  parser - Template-based parser\n");
-}
-
-ParserType getParserTypeFromString(const char* name)
-{
-    if (name == NULL) {
-        return PARSER_TYPE_LEGACY;
-    }
-    
-    if (strcmp(name, "legacy") == 0) {
-        return PARSER_TYPE_LEGACY;
-    } else if (strcmp(name, "fsm") == 0) {
-        fprintf(stderr, "WARNING: FSM parser disabled due to performance issues. Using parser.\n");
-        return PARSER_TYPE_LEGACY;
-    }
-    
-    return PARSER_TYPE_LEGACY; /* Default */
-}
-
-const char* getParserName(ParserType type)
-{
-    ParserInterface* iface = getParser(type);
-    return iface ? iface->name : "unknown";
-}
-

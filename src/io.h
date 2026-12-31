@@ -37,8 +37,18 @@
 #include "../include/common.h"
 #include "context.h"
 
-/* longest line, longer ones are split */
-#define LINE_MAX_LEN 65536
+/* a control character, the parser goes on after it */
+#define NUL_REPLACEMENT '\001'
+
+/* Longest line, longer ones are split. Without this, data that has no line
+   endings could use all memory. */
+#define LINE_MAX_LEN (16 * 1024 * 1024)
+
+/* longest line in a file with templates, a template can be longer than its line */
+#define TEMPLATE_MAX_LEN (2 * LINE_MAX_LEN + 8)
+
+/* first size of the line buffer, it grows when that is necessary */
+#define LINE_FIRST_SIZE 65536
 
 /* buffered reader that understands LF, CR+LF and CR line endings */
 typedef struct {
@@ -48,11 +58,20 @@ typedef struct {
   uint64_t bytes;          /* total read so far */
   size_t pos;
   size_t len;
+  size_t next_lf;          /* first LF and CR at or after pos, len if none */
+  size_t next_cr;
+  char *line;              /* the last line */
+  size_t line_len;         /* its length, with its ending */
+  size_t line_size;        /* size of the buffer */
+  size_t max_len;          /* longer lines are split */
+  int out_of_memory;
   char buf[65536];
 } lineReader_t;
 
 int openForRead(const struct tmpltr_s *ctx, const char *path);
-void initLineReader(lineReader_t *reader, int fd);
-char *readLine(char *line, size_t size, lineReader_t *reader);
+void initLineReader(lineReader_t *reader, int fd, size_t maxLen);
+void freeLineReader(lineReader_t *reader);
+void replaceNuls(char *buf, size_t len);
+char *readLine(lineReader_t *reader);
 
 #endif /* IO_DOT_H */

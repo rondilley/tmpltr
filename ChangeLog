@@ -133,4 +133,11 @@
 	* Removed the per-minute line length and argument statistics from debug builds
 	* Fixed --enable-hardening adding -pie to more than the program
 	* Added Cygwin and MSYS2 to the known systems
-
+	* Control characters in log data are shown as \xNN
+	* Added option -T, the maximum number of templates (default 100000)
+	* Unknown options and input files that cannot be read give exit code 1
+	* Fixed -q with -w, it made an empty template file
+	* Lines with fields of more than 32 KB are now counted, with their full template
+	* Lines of more than 64 KB are not split, the limit is now 16 MB
+	* Templates have no limit of 8191 characters or 4095 fields
+	* Added a limit for the memory of the templates (-S, tmpltr_set_max_memory), 1 GB is the default

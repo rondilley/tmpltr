@@ -1,0 +1,18 @@
+# Edge cases for testing
+Empty line below:
+
+Line with "quotes inside" and 'single quotes' too
+Line with special chars: @#$%^&*()_+-={}[]|\\:";'<>?,./
+Line with MAC address: 00:11:22:33:44:55 detected
+IPv4 address: 192.168.1.1 and IPv6 address: 2001:db8::1
+Mixed numbers: 123 456.789 0xFF 0x123ABC
+Very long line that continues for a very long time with lots of text to test buffer handling and make sure that the parser can handle lines that exceed normal length expectations without crashing or truncating data unexpectedly which could cause issues in production environments where log lines might be extremely long due to various reasons such as stack traces or very detailed debug output from applications
+Line with	tabs	and   multiple     spaces
+Line ending with spaces    
+   Line starting with spaces
+Time formats: 2023-10-10 13:45:22 and 2023-10-10T13:45:22.123Z and Oct 10 13:45:22
+Nested "quotes with 'single quotes' inside" and vice versa
+Line with unicode: café münchen 北京 🚀
+Line with only numbers: 123456789
+Line with only spaces:     
+Last line without newline

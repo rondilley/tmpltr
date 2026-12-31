@@ -54,13 +54,10 @@ struct hashRec_s
 {
   char *keyString;
   int keyLen;
-  uint32_t hashValue;    /* Cached hash value for faster lookups */
+  uint32_t hashValue;    /* FNV-1a, for the output order */
   void *data;
-  uint32_t accessCount;
-  uint16_t modifyCount;
   struct hashRec_s *next;  /* For linked list in buckets */
 };
-
 
 /* Memory pool for hash records */
 struct hashRecPool_s
@@ -71,13 +68,31 @@ struct hashRecPool_s
   struct hashRecPool_s *next;
 };
 
+/* entry of the lookup index */
+struct hashIndex_s
+{
+  uint64_t hash;
+  struct hashRec_s *record; /* NULL if the entry is free */
+};
+
+/****
+ *
+ * Records are in two structures. The buckets give the order of the output, it
+ * depends only on the keys and stays the same from run to run. The index finds
+ * a record. It uses a hash with a random key, so that log data cannot be made
+ * to collide and slow down the lookup.
+ *
+ ****/
+
 struct hash_s
 {
   uint32_t size;
   uint32_t totalRecords;
-  uint16_t maxDepth;
   uint8_t primeOff;
-  struct hashRec_s **buckets;      /* Optimized bucket array using FNV-1a */
+  struct hashRec_s **buckets;      /* Output order, uses FNV-1a */
+  struct hashIndex_s *index;       /* Lookup, uses keyedHash() */
+  size_t indexSize;                /* Power of 2, always more than half free */
+  uint64_t key[2];
   struct hashRecPool_s *pools;     /* Memory pools for records */
   const struct tmpltr_s *ctx;      /* For messages */
 };
@@ -88,33 +103,18 @@ struct hash_s
  *
  ****/
 
-uint32_t calcHash(uint32_t hashSize, const char *keyString);
 uint32_t fnv1aHash(const char *keyString, int keyLen);
-uint32_t djb2Hash(const char *keyString, int keyLen);
-uint32_t calcHashWithLen(const char *keyString, int keyLen);
+void newHashKey(uint64_t key[2]);
+uint64_t keyedHash(const uint64_t key[2], const char *data, size_t len);
 struct hash_s *initHash(uint32_t hashSize, const struct tmpltr_s *ctx);
 void freeHash(struct hash_s *hash);
 
 struct hashRec_s *addUniqueHashRec(struct hash_s *hash, const char *keyString, int keyLen, void *data);
-struct hashRec_s *addUniqueHashRecWithHash(struct hash_s *hash, const char *keyString, int keyLen, uint32_t hashValue, void *data);
-int insertUniqueHashRec(struct hash_s *hash, struct hashRec_s *hashRec);
 
 struct hashRec_s *getHashRecord(struct hash_s *hash, const char *keyString, int keyLen);
-struct hashRec_s *snoopHashRecord(struct hash_s *hash, const char *keyString, int keyLen);
-void *getHashData(struct hash_s *hash, const char *keyString, int keyLen);
-void *snoopHashData(struct hash_s *hash, const char *keyString, int keyLen);
-
-void *deleteHashRecord(struct hash_s *hash, const char *keyString, int keyLen);
 
 struct hash_s *dyGrowHash(struct hash_s *oldHash);
-struct hash_s *dyShrinkHash(struct hash_s *oldHash);
 
 int traverseHash(const struct hash_s *hash, int (*fn)(const struct hashRec_s *hashRec, void *arg), void *arg);
-
-void **purgeOldHashRecords(struct hash_s *hash, time_t age, void **dataList);
-
-char *hexConvert(const char *keyString, int keyLen, char *buf, const int bufLen);
-char *utfConvert(const char *keyString, int keyLen, char *buf, const int bufLen);
-uint32_t getHashSize(struct hash_s *hash);
 
 #endif /* end of HASH_DOT_H */

@@ -1,0 +1,16 @@
+Jan 10 09:15:30 server01 sshd[12345]: Accepted publickey for john from 192.168.1.100 port 52341 ssh2: RSA SHA256:abcd1234
+Jan 10 09:15:31 server01 sshd[12345]: pam_unix(sshd:session): session opened for user john by (uid=0)
+Jan 10 09:16:45 server01 sudo: john : TTY=pts/0 ; PWD=/home/john ; USER=root ; COMMAND=/usr/bin/apt update
+Jan 10 09:16:45 server01 sudo: pam_unix(sudo:session): session opened for user root by john(uid=0)
+Jan 10 09:17:02 server01 sudo: pam_unix(sudo:session): session closed for user root
+Jan 10 09:20:15 server01 sshd[12456]: Failed password for invalid user admin from 10.0.0.100 port 43210 ssh2
+Jan 10 09:20:18 server01 sshd[12456]: Failed password for invalid user admin from 10.0.0.100 port 43210 ssh2
+Jan 10 09:20:21 server01 sshd[12456]: Failed password for invalid user admin from 10.0.0.100 port 43210 ssh2
+Jan 10 09:20:25 server01 sshd[12456]: Connection closed by invalid user admin 10.0.0.100 port 43210 [preauth]
+Jan 10 09:25:30 server01 sshd[12567]: Accepted publickey for jane from 192.168.1.101 port 60123 ssh2: RSA SHA256:efgh5678
+Jan 10 09:25:31 server01 sshd[12567]: pam_unix(sshd:session): session opened for user jane by (uid=0)
+Jan 10 09:30:00 server01 CRON[12678]: pam_unix(cron:session): session opened for user root by (uid=0)
+Jan 10 09:30:01 server01 CRON[12678]: pam_unix(cron:session): session closed for user root
+Jan 10 09:35:45 server01 sshd[12789]: Invalid user oracle from 45.67.89.101 port 22334
+Jan 10 09:35:46 server01 sshd[12789]: input_userauth_request: invalid user oracle [preauth]
+Jan 10 09:35:50 server01 sshd[12789]: Connection closed by invalid user oracle 45.67.89.101 port 22334 [preauth]

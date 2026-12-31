@@ -110,11 +110,11 @@ struct Fields_s
 
 typedef struct
 {
-  char lBuf[LINEBUF_SIZE];
   size_t count;
   struct Fields_s *head;
   uint8_t all_fields_stopped_tracking; /* 1 if all fields have stopped tracking */
   uint8_t template_complete; /* 1 if this template has enough field samples */
+  char lBuf[]; /* First line, not longer than LINEBUF_SIZE - 1 */
 } metaData_t;
 
 /****
@@ -128,6 +128,7 @@ char *clusterTemplate(const char *template, metaData_t *md, char *oBuf, int bufS
 /* Hybrid field tracking functions */
 void initField(struct Fields_s *field);
 int trackFieldValue(struct tmpltr_s *ctx, struct Fields_s *field, const char *value);
+int compareFieldValue(struct Fields_s *field, const char *value);
 void freeField(struct Fields_s *field);
 
 /* Hash set helper functions */

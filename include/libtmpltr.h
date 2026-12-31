@@ -74,6 +74,8 @@ typedef struct tmpltr_s tmpltr_t;
 #define TMPLTR_LINE_IGNORED 3   /* template is on the ignore list */
 #define TMPLTR_LINE_MATCH 4     /* match mode, template is on the match list */
 #define TMPLTR_LINE_NO_MATCH 5  /* match mode, template is not on the list */
+#define TMPLTR_LINE_LIMIT 6     /* new template, but a limit was reached. The
+                                   line is not in the results. */
 
 /* message levels */
 #define TMPLTR_LOG_ERROR 0
@@ -82,6 +84,8 @@ typedef struct tmpltr_s tmpltr_t;
 
 #define TMPLTR_DEFAULT_CLUSTER_DEPTH 2
 #define TMPLTR_MAX_CLUSTER_DEPTH 10000
+#define TMPLTR_DEFAULT_MAX_TEMPLATES 100000
+#define TMPLTR_DEFAULT_MAX_MEMORY 1073741824 /* 1 GB */
 
 /* one discovered template, only valid during the callback */
 typedef struct {
@@ -112,6 +116,16 @@ TMPLTR_API const char *tmpltr_last_error(const tmpltr_t *ctx);
 TMPLTR_API int tmpltr_set_cluster(tmpltr_t *ctx, int enabled);
 TMPLTR_API int tmpltr_set_cluster_depth(tmpltr_t *ctx, int depth);
 TMPLTR_API int tmpltr_set_greedy(tmpltr_t *ctx, int enabled);
+/* Log data with very many different lines can use much memory. After this number
+   of templates, lines with a new template are only counted, 0 is no limit. The
+   templates to ignore are not a part of this number. */
+TMPLTR_API int tmpltr_set_max_templates(tmpltr_t *ctx, uint64_t max);
+/* Most memory for the collected templates in bytes, 0 is no limit. A line with a
+   new template that does not fit is only counted, a shorter one can still fit.
+   With clustering, a value that does not fit is compared but not kept, so the
+   results stay correct. The buffers for one line and the templates to ignore are
+   not a part of this. */
+TMPLTR_API int tmpltr_set_max_memory(tmpltr_t *ctx, uint64_t bytes);
 TMPLTR_API int tmpltr_set_debug(tmpltr_t *ctx, int level);
 
 /* callbacks, pass NULL to remove one. Progress is reported every interval
@@ -135,7 +149,9 @@ TMPLTR_API int tmpltr_match_line_file(tmpltr_t *ctx, const char *path);
 
 /* process log data. Symbolic links are refused. tmpltr_process_line() returns
    a TMPLTR_LINE_ value, or a TMPLTR_ERR_ value which is always negative. The
-   line does not need a line ending. */
+   line does not need a line ending. A NUL in the log data does not end the
+   line, it is changed to the control character 0x01. In a file, a line of more
+   than 16 MB is processed as two or more lines. */
 TMPLTR_API int tmpltr_process_line(tmpltr_t *ctx, const char *line, size_t len);
 TMPLTR_API int tmpltr_process_file(tmpltr_t *ctx, const char *path);
 TMPLTR_API int tmpltr_process_fd(tmpltr_t *ctx, int fd);
@@ -146,6 +162,10 @@ TMPLTR_API int tmpltr_foreach(tmpltr_t *ctx, tmpltr_template_fn fn, void *user);
 TMPLTR_API uint64_t tmpltr_line_count(const tmpltr_t *ctx);
 TMPLTR_API uint64_t tmpltr_match_count(const tmpltr_t *ctx);
 TMPLTR_API uint64_t tmpltr_template_count(const tmpltr_t *ctx);
+/* lines that are not in the results because of one of the two limits */
+TMPLTR_API uint64_t tmpltr_dropped_count(const tmpltr_t *ctx);
+/* memory for the collected templates, in bytes */
+TMPLTR_API uint64_t tmpltr_memory_used(const tmpltr_t *ctx);
 
 /* parse one line without collecting it. Returns the number of fields or a
    TMPLTR_ERR_ value. The template and the fields are valid until the context

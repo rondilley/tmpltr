@@ -1,0 +1,5 @@
+Request "GET /index.html" from 192.168.1.1
+Request "POST /api/login" from 192.168.1.2
+Response "200 OK" sent to 192.168.1.1
+Response "401 Unauthorized" sent to 192.168.1.2
+Request "GET /style.css" from 192.168.1.1

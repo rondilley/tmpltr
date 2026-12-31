@@ -66,9 +66,8 @@ typedef struct ParserInterface_s {
     /* Core parser functions */
     void (*init)(parser_t *p, const struct tmpltr_s *ctx);
     void (*deinit)(parser_t *p);
-    int (*parseLine)(parser_t *p, const char *line);
+    int (*parseLine)(parser_t *p, const char *line, size_t lineLen);
     const char* (*getParsedFieldPtr)(const parser_t *p, const unsigned int fieldNum);
-    void (*showCounts)(const parser_t *p);
     
     /* Parser-specific capabilities */
     int supports_streaming;
@@ -84,14 +83,5 @@ typedef struct ParserInterface_s {
 
 /* Get parser interface by type */
 ParserInterface* getParser(ParserType type);
-
-/* List available parsers */
-void listParsers(void);
-
-/* Get parser type from string name */
-ParserType getParserTypeFromString(const char* name);
-
-/* Get parser name from type */
-const char* getParserName(ParserType type);
 
 #endif /* PARSER_INTERFACE_DOT_H */

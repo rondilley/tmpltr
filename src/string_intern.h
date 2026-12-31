@@ -40,7 +40,8 @@
  ****/
 
 #define STRING_POOL_SIZE (1024 * 1024)  /* 1MB string pool */
-#define INTERN_HASH_INITIAL_SIZE 16384  /* Initial hash table size - 4x larger */
+#define INTERN_HASH_INITIAL_SIZE 16384  /* Initial hash table size, a power of 2 */
+#define INTERN_HASH_MAX_SIZE 0x40000000 /* Largest hash table size, a power of 2 */
 #define INTERN_HASH_MAX_LOAD_FACTOR 4   /* Resize when avg chain length > 4 */
 
 /****
@@ -51,11 +52,10 @@
 
 /* Interned string reference */
 typedef struct interned_string_s {
-    uint32_t hash;                     /* Hash value for fast comparison */
-    uint16_t length;                   /* String length */
-    uint16_t ref_count;                /* Reference count */
+    uint64_t hash;                     /* Hash value for fast comparison */
+    size_t length;                     /* String length */
     struct interned_string_s *next;    /* Next in hash chain */
-    char data[0];                      /* Flexible array member for string data */
+    char data[];                       /* Flexible array member for string data */
 } interned_string_t;
 
 /* String pool for memory management */
@@ -70,7 +70,8 @@ typedef struct string_pool_s {
 typedef struct string_intern_s {
     interned_string_t **hash_table;   /* Hash table for interned strings */
     uint32_t hash_size;               /* Hash table size */
-    string_pool_t *pools;             /* Memory pools */
+    uint64_t key[2];                  /* Random key of the hash */
+    string_pool_t *pools;             /* Memory pools, the first one is in use */
     uint32_t total_strings;           /* Total interned strings */
     size_t total_memory;              /* Total memory used */
 } string_intern_t;
@@ -93,11 +94,17 @@ const char *internString(string_intern_t *intern, const char *str);
 /* Intern a string with known length */
 const char *internStringLen(string_intern_t *intern, const char *str, size_t len);
 
-/* Get interned string statistics */
-void getInternStats(string_intern_t *intern, uint32_t *num_strings, size_t *memory_used);
-
 /* Resize string intern hash table when load factor gets too high */
 int resizeInternHashTable(string_intern_t *intern);
+
+/* Memory that is used for strings. The part of the current pool that is free does
+   not count. */
+static inline size_t internMemory(const string_intern_t *intern) {
+    if (intern == NULL)
+        return 0;
+    return intern->total_memory - (intern->pools->size - intern->pools->used) +
+           intern->total_strings * sizeof(interned_string_t *);
+}
 
 /* Fast string equality check for interned strings */
 static inline int internedStringEqual(const char *a, const char *b) {

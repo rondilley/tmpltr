@@ -60,11 +60,23 @@ syntax: tmpltr [options] filename [filename ...]
  -m|--match {template}  show all lines that match {template}
  -M|--matchfile {fname} show all the lines that match templates in {fname}
  -n|--cnum {num}        max cluster args [default: 2]
+ -q|--quiet             do not show the templates, -w still saves them
+ -S|--max-memory {MB}   most memory for templates, 0 is no limit [default: 1024]
  -t|--templates {file}  load templates to ignore
+ -T|--max-templates {num} most templates to collect, 0 is no limit [default: 100000]
  -v|--version           display version information
  -w|--write {file}      save templates to file
  filename               one or more files to process, use '-' to read from stdin
 ```
+
+The output shows control characters, and bytes that are not
+UTF-8, as \xNN. The '-w' file has the original bytes. Lines
+that match (-m, -M, -l, -L) also have the original bytes if
+you send them to a file or to a different program.
+
+If the log data has more templates than the '-T' limit, or
+they use more memory than the '-S' limit, the program shows
+how many lines are not in the result and gives exit code 1.
 
 The debug option is most useful when the tool is compiled
 with the --ENABLE-DEBUG switch.

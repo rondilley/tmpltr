@@ -37,8 +37,17 @@ Ignore double quotes and use greedy tokenization.  This option treats quoted str
 .B \-h
 Display help details.
 .TP
+.B \-q
+Do not show the templates.  The \-w option still saves them to its file.
+.TP
+.B \-S
+Set the maximum memory for the templates, in MB. The default is 1024, and 0 is no limit. After the limit, the program only counts the lines that have a new template that does not fit, and gives exit status 1.
+.TP
 .B \-t
 Load templates from a file.  Log lines matching these pre-existing templates will be ignored during processing, effectively filtering out known patterns.
+.TP
+.B \-T
+Set the maximum number of templates to collect. The default is 100000, and 0 is no limit. After the limit, the program only counts the lines that have a new template, and gives exit status 1.
 .TP
 .B \-v
 Show version information.
@@ -89,6 +98,20 @@ Read templates from infile and process file, ignoring templates found in infile 
 .B \fltmpltr\fP 
 returns 0 on normal program termination and 1 on error.  Additional diagnostic information is available through the \-d command line switch.
 
+.SH OUTPUT
+Control characters, and bytes that are not UTF\-8, are shown as \exNN. The file
+of \-w has the original bytes. Lines that match also have the original bytes if
+the output is not a terminal.
+.SH EXIT STATUS
+.TP
+.B 0
+The program read all input files and wrote all output.
+.TP
+.B 1
+There was an error. If the program cannot read an input file, it shows an
+error message and continues with the other files. The templates that it shows
+are then not complete. This also applies if the log data has more templates than
+the limit of \-T, or if they use more memory than the limit of \-S.
 .SH SIGNALS
 .TP
 SIGHUP will cause \fltmpltr\fP to quit gracefully.

@@ -1,0 +1,23 @@
+Apr 29 12:50:34 ubuntu systemd[3008013]: g_object_ref: assertion 'old_val > 0' failed
+Apr 29 07:35:35 ubuntu anacron[2996986]: Job `cron.daily' started
+Apr 29 08:00:02 ubuntu crontab[3000587]: (root) LIST (nobody)
+Apr 29 11:50:41 ubuntu fwupdmgr[3006998]: Successfully downloaded new metadata: 0 local devices supported
+Apr 29 07:30:35 ubuntu anacron[2996986]: Will run job `cron.daily' in 5 min.
+Apr 29 07:35:36 ubuntu anacron[2996986]: Job `cron.daily' terminated (exit status: 1) (mailing output)
+Apr 29 07:35:35 ubuntu anacron[2997066]: Updated timestamp for job `cron.daily' to 2021-04-29
+Apr 29 06:25:01 ubuntu CRON[2994686]: (root) CMD (test -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.daily ))
+Apr 29 03:10:01 ubuntu CRON[2987654]: (root) CMD (test -e /run/systemd/system || SERVICE_MODE=1 /sbin/e2scrub_all -A -r)
+Apr 29 07:30:35 ubuntu anacron[2996986]: Jobs will be executed sequentially
+Apr 29 08:08:44 ubuntu gvfsd[2014500]: A connection to the bus can't be made
+Apr 29 07:35:36 ubuntu cracklib: no dictionary update necessary.
+Apr 29 08:08:44 ubuntu indicator-appli[2014597]: Name Lost
+Apr 29 08:08:44 ubuntu indicator-appli[2014598]: Name Lost
+Apr 29 14:18:46 ubuntu systemd[2238]: Started VTE child process 3011238 launched by gnome-terminal-server process 2695.
+Apr 29 14:18:47 ubuntu systemd[2238]: Started VTE child process 3011239 launched by gnome-terminal-server process 2695.
+Apr 29 08:08:44 ubuntu indicator-datet[2014612]: indicator-datetime exiting; failed/lost bus ownership
+Apr 29 08:08:44 ubuntu indicator-datet[2014613]: indicator-datetime exiting; failed/lost bus ownership
+Apr 29 08:08:44 ubuntu indicator-power[2014598]: exiting: service couldn't acquire or lost ownership of busname
+Apr 29 08:08:44 ubuntu indicator-sessi[2014618]: exiting: service couldn't acquire, or lost ownership of, busname
+Apr 29 01:33:32 ubuntu snapd[791]: autorefresh.go:479: auto-refresh: all snaps are up-to-date
+Apr 29 01:33:33 ubuntu snapd[791]: autorefresh.go:479: auto-refresh: all snaps are up-to-date
+Apr 29 01:33:34 ubuntu snapd[791]: autorefresh.go:479: auto-refresh: all snaps are up-to-date

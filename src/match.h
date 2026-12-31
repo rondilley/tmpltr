@@ -42,6 +42,7 @@
 #include "../include/common.h"
 #include "mem.h"
 #include "context.h"
+#include "hash.h"
 
 /****
  *
@@ -55,14 +56,6 @@
  *
  ****/
 
-struct templateMatchList_s
-{
-  char *template;
-  int len;
-  int count;
-  struct templateMatchList_s *next;
-};
-
 /****
  *
  * function prototypes
@@ -71,7 +64,7 @@ struct templateMatchList_s
 
 int addMatchTemplate(struct tmpltr_s *ctx, const char *template);
 int addMatchLine(struct tmpltr_s *ctx, const char *line);
-int templateMatches(const struct tmpltr_s *ctx, const char *template);
+int templateMatches(const struct tmpltr_s *ctx, const char *template, int len);
 void cleanMatchList(struct tmpltr_s *ctx);
 
 #endif /* end of MATCH_DOT_H */
