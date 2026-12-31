@@ -22,6 +22,16 @@ make generate   # Generate test data and expected outputs
 make verbose    # Run with verbose output
 ```
 
+On Windows, CMake builds the tests for the GUI and the library:
+```
+cmake -G Ninja -B build
+cmake --build build
+ctest --test-dir build
+```
+
+This does not run the tests of the `tmpltr` command. The library test
+`check_libtmpltr` runs only if you build with MinGW-w64.
+
 ## Test Categories
 
 ### 1. Basic Functionality Tests
@@ -60,7 +70,6 @@ Tests for problems that we corrected:
 - Fields that are longer than 32 KB
 - Lines that are longer than 64 KB
 - Templates that are longer than 8191 characters
-- The limit for the number of templates
 
 ### 4. Edge Cases
 - Empty files
@@ -69,7 +78,7 @@ Tests for problems that we corrected:
 - Binary data mixed with text
 
 ### 5. Template File Operations
-- Saving templates to file (-w), also with -q
+- Saving templates to file (-w), also with -q and with -t
 - Loading and ignoring templates (-t)
 - Template filtering
 

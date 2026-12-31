@@ -33,6 +33,24 @@ Invariably, I need to find a needle in a haystack of log data.
 If you need to find a pattern that has not occurred previously,
 then this is the tool for you.
 
+## Build
+
+On Linux, FreeBSD, and macOS, you must have a C compiler,
+autoconf, automake, and libtool.
+
+```
+./bootstrap
+./configure
+make
+make check
+make install
+```
+
+On Windows, CMake makes the GUI and the library, but not the
+`tmpltr` command.  See [docs/GUI.md](docs/GUI.md).  You can make
+the command with MSYS2 and the first three steps above, but
+`make check` does not work there.
+
 ## Implementation
 
 Templater has a simple command lines interface.  In it's
@@ -48,7 +66,7 @@ To get a list of all the options, you can execute the
 command with the -h or --help switch.
 
 ```
-tmpltr v1.0.7 [Aug 20 2025 - 16:12:01]
+tmpltr v1.0.9 [Dec 30 2026 - 18:55:31]
 
 syntax: tmpltr [options] filename [filename ...]
  -c|--cluster           show invariable fields in output
@@ -79,7 +97,7 @@ they use more memory than the '-S' limit, the program shows
 how many lines are not in the result and gives exit code 1.
 
 The debug option is most useful when the tool is compiled
-with the --ENABLE-DEBUG switch.
+with the --enable-debug switch.
 
 A typical run of tmpltr is to pass the target log file as an
 argument and send the output through 'sort -n' to produce
@@ -517,17 +535,22 @@ If the standard templating mode is obscuring too much information, you can switc
         1185 %D hyprframe kernel: nftables: dropped input: IN=enp0s13f0u2c2 OUT= MAC=33:33:00:00:00:fb:74:86:e2:26:ef:c8:86:dd SRC=fe80:0000:0000:0000:2eb1:a4f9:99ac:2395 DST=ff02:0000:0000:0000:0000:0000:0000:00fb LEN=92 TC=0 HOPLIMIT=1 FLOWLBL=248228 PROTO=UDP SPT=5353 DPT=5353 LEN=52 ||Aug 19 22:28:51 hyprframe kernel: nftables: dropped input: IN=enp0s13f0u2c2 OUT= MAC=33:33:00:00:00:fb:74:86:e2:26:ef:c8:86:dd SRC=fe80:0000:0000:0000:2eb1:a4f9:99ac:2395 DST=ff02:0000:0000:0000:0000:0000:0000:00fb LEN=92 TC=0 HOPLIMIT=1 FLOWLBL=248228 PROTO=UDP SPT=5353 DPT=5353 LEN=52
 ```
 
+For each template, the cluster depth (-n) sets how many lines
+tmpltr compares, and the default is 2.  If a value changes only
+in a subsequent line, the template continues to show the first value.
+Increase the depth to compare more lines.
+
 You can use the same syntax but also store copies of all
 of the unique templates by using the '-w {fname}' switch.
 When you do this, the file references with the switch is
-over written with a <CR> delimited list of the templates.
+over written with a list of the templates, one on each line.
 
 The currently supported field types are as follows:
 
 | placeholder | meaning |
 | -----------:| ------- |
 |%c | character |
-|%d | number |
+|%d | integer, only digits (5, 1234) |
 |%f | float |
 |%x | hex number |
 |%s | string |
@@ -535,8 +558,15 @@ The currently supported field types are as follows:
 |%I | IPv6 |
 |%m | MAC address (IEEE 802 syntax) |
 |%t | time (2020-12-17 00:14:59[.000]) |
-|%D | syslog time (Jan 10 00:14:59) |
+|%D | syslog time (Jan 10 00:14:59), only at the start of a line |
 |%b | BASE64 encoded data |
+
+A value with other characters, such as 0x1f or 10ms, is a string.
+
+Before version 1.0.9, an integer with two or more digits was %s.
+Template files from those versions do not match lines that have
+such integers.  Make these files again.  Do the same for templates
+that you use with the '-m' and '-M' switches.
 
 The template file can be used with the '-t {fname}' switch
 to provide artificial ignorance capabilities.
@@ -670,21 +700,45 @@ $ ./tmpltr -t ignore.templates /var/log/system.log
 
 A couple of things to note about the '-w' and '-t' switches:
 
-If you use the '-w' switch in conjunction with the '-t',
-you should not read from and write to the same file.  This
-version of tmpltr would allow you to do it without an issue
-if you pass the read '-t {fname}' arguments before the
-write '-w {fname}' arguments but future versions may not
-work as expected.
+If you use the two switches together, the '-w' file contains the
+templates from the '-t' file and also the new templates.  In this
+way, your most recent file always contains all of the templates.
+The screen shows only the new templates.
 
-Additionally, when you load templates using the '-t' switch
-then write all the templates using the '-w' switch, then
-new file will contain all of the templates loaded from the
-template file as well as any new unique templates discovered
-in the processing of the log files.
+```
+% tmpltr -t ignore.templates -w all.templates /var/log/syslog
+```
 
-In this way, you can have your most recent saved template file
-always contain all of the templates that have been discovered.
+Use a different file for '-w'.  The '-w' switch makes its file
+empty before it reads the logs.  If you use one file for the two
+switches and tmpltr stops before the end, you no longer have the
+templates.
+
+A line that starts with # in a template file is a comment.  The
+'-w' file does not contain the comments.
+
+## Find lines
+
+These switches show log lines and not templates.  Use them to
+find all of the lines that have the same structure:
+
+| switch | function |
+| ------ | -------- |
+|-l {line} | show the lines with the same template as {line} |
+|-L {fname} | the same, for each line in {fname} |
+|-m {template} | show the lines that match {template} |
+|-M {fname} | the same, for each template in {fname} |
+
+```
+% tmpltr -l 'Failed login from 10.0.0.1' app.log
+Failed login from 10.0.0.1
+Failed login from 172.16.4.9
+```
+
+Do not use '-w' with these switches, because tmpltr does not
+collect templates when it finds lines.
+
+## Quotes
 
 By default, the tool assumes that anything inside of a pair
 of double quotes is a single string.  This is really helpful
@@ -701,6 +755,10 @@ parsed the same was as all other patterns in the line.
 The functions of tmpltr are also available as a library, libtmpltr,
 with an interface for C and for Python.  See
 [docs/LIBRARY.md](docs/LIBRARY.md).
+
+## GUI
+
+There is a GUI for Windows 11.  See [docs/GUI.md](docs/GUI.md).
 
 ## Security Implications
 

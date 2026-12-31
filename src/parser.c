@@ -444,6 +444,20 @@ PRIVATE inline void start_address(address_t *a, int start, int groups, int field
     goto next_field;                              \
   } while (0)
 
+/* An integer ends before a separator that was already read. The number state
+   gave it to another state, because the text could go on as an address, a date
+   or a number with a fraction. */
+#define END_INTEGER(separator)                     \
+  do                                               \
+  {                                                \
+    ADD_FIELD('d', start, HERE - 1 - start);       \
+    ADD_CHAR(separator);                           \
+    goto next_field;                               \
+  } while (0)
+
+/* TRUE if c cannot be a part of the field before it */
+#define ENDS_FIELD() (string_table[c] != 1 && c != '"')
+
 /* The tracker has to start here. "place" is a label for the second version. */
 #define NEED_TRACKER(place)                              \
   do                                                     \
@@ -665,7 +679,7 @@ PRIVATE inline __attribute__((always_inline)) int scanBytes(parser_t *p, const c
     ADD_CHAR(' ');
     if (day == 5)
       ADD_CHAR(' ');
-    ADD_FIELD(dayLen == 2 ? 's' : 'd', day, dayLen);
+    ADD_FIELD('d', day, dayLen);
     ADD_CHAR(' ');
     goto time_failed;
   }
@@ -739,6 +753,7 @@ undef:
       goto field_start;
     }
     first = FIELD_TYPE_CHAR;
+    isNumber = FALSE;
     READ();
     goto base64;
   }
@@ -807,6 +822,13 @@ field_start:
     READ();
   }
 
+  /* the other digits of an integer */
+  if (isNumber)
+  {
+    READ_WHILE(FAST_ISDIGIT(c));
+    isNumber = (base64_table[c] != 1);
+  }
+
 base64:
   /******************************************************************
    ****************************** BASE64 ****************************
@@ -822,12 +844,16 @@ base64:
     /* padding, only if the field is then long enough */
     if ((len & 3) >= 2 && ((len + 3) & ~3) >= 16)
     {
-      READ();
-      if (((len + 1) & 3) != 0)
-        goto base64;
-      END_FIELD('b');
+      if (!isNumber || len < 16)
+      {
+        isNumber = FALSE;
+        READ();
+        if (((len + 1) & 3) != 0)
+          goto base64;
+        END_FIELD('b');
+      }
     }
-    END_FIELD(len > 1 ? 's' : single_type(first));
+    END_FIELD(isNumber ? 'd' : len > 1 ? 's' : single_type(first));
   }
 
   if (!IS_ASCII(c))
@@ -837,7 +863,7 @@ base64:
     goto string;
   }
 
-  if (len >= 16 && ((len & 3) == 0 || c == '\0'))
+  if (len >= 16 && !isNumber && ((len & 3) == 0 || c == '\0'))
     END_FIELD('b');
 
   if (first == FIELD_TYPE_CHAR && len > 1)
@@ -875,7 +901,7 @@ first_group:
         hexCase = 0;
         goto mac_start;
       }
-      END_FIELD('d');
+      break;
     case ':':
       if (len == 2)
       {
@@ -889,7 +915,7 @@ first_group:
         READ();
         goto ip6;
       }
-      END_FIELD('d');
+      break;
     case '@':
     case '\\':
       READ();
@@ -908,7 +934,7 @@ first_group:
     }
     END_FIELD('x');
   }
-  END_FIELD(len > 1 ? 's' : single_type(first));
+  END_FIELD(isNumber ? 'd' : len > 1 ? 's' : single_type(first));
 
 string:
   /******************************************************************
@@ -970,6 +996,9 @@ number_float:
   }
   if (c == '\0')
     goto string;
+  /* a period with no digits after it, for example at the end of a sentence */
+  if (isNumber && HERE - 1 - start == len)
+    END_INTEGER('.');
   END_FIELD('f');
 
 ip4:
@@ -1000,6 +1029,8 @@ ip4:
   }
   if (c == '\0')
     goto string;
+  if (group == 1 && groupLen == 0 && isNumber)
+    END_INTEGER('.');
   if (group == 1)
     END_FIELD('f');
   if (group == 3 && groupLen > 0 && groupLen <= 3 && number <= 255)
@@ -1051,6 +1082,8 @@ mac_end:
 
 groups_end:
   TRACK_GROUPS(AT_GROUPS_END);
+  if (group == 1 && groupLen == 0 && isNumber && ENDS_FIELD())
+    END_INTEGER(dashes ? '-' : ':');
   goto string;
 
 bad_group:
@@ -1076,7 +1109,7 @@ ip6:
       if (groupLen == 0)
       {
         READ();
-        break;
+        goto string;
       }
       group++;
       groupLen = 0;
@@ -1085,6 +1118,8 @@ ip6:
       break;
     READ();
   }
+  if (group == 1 && groupLen == 0 && isNumber && ENDS_FIELD())
+    END_INTEGER(':');
   goto string;
 
 date:
@@ -1097,7 +1132,11 @@ date:
   for (matched = 0; matched < 5; matched++)
   {
     if (matched == 2 ? c != '-' : !FAST_ISDIGIT(c))
+    {
+      if (matched == 0 && isNumber && ENDS_FIELD())
+        END_INTEGER('-');
       goto string;
+    }
     READ();
   }
   if (c != ' ')
@@ -1139,7 +1178,7 @@ time_failed:
     goto number_start;
   hexCase = 0;
   dashes = FALSE;
-  isHex = TRUE;
+  isHex = isNumber = TRUE;
   group = matched < 6 ? 1 : 2;
   groupLen = matched - 3 * group;
   goto mac;

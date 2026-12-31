@@ -56,13 +56,15 @@ $TMPLTR data/binary_mixed.log > expected/binary_mixed.out
 # Known answers rather than tmpltr output
 printf '%12d %s\n' 1 '%s %s||hello world' 2 '||' > expected/blank_lines.out
 echo 2 > expected/cut_sample.out
-printf '%12d %s\n' 1 '%c %s:%s %s %s %i = %s||x aa:Bb:01 alert from 10.0.0.1 = yes' \
-    1 '%c %s:%s %s %s||x aa:Bb:01 login ok' > expected/mac_mixed_case.out
+printf '%s\n' '           1 %s %s %s %i||Failed login from 10.0.0.1' '%s %d' '%s %s %s %i' '%s [%s]' \
+    '%s %d' '%s [%s]' > expected/saved_with_loaded.out
+printf '%12d %s\n' 1 '%c %s:%d %s %s %i = %s||x aa:Bb:01 alert from 10.0.0.1 = yes' \
+    1 '%c %s:%d %s %s||x aa:Bb:01 login ok' > expected/mac_mixed_case.out
 printf '%12d %s\n' 1 '%s %s %s %i = %s||login ok\x01 from 10.0.0.1 = yes' \
     1 '%s %s||login ok' > expected/nul_hides_text.out
 printf '%12d %s\n' 1 '%c %s %c||x 192.168.1 y' 1 '%c %s||x 192.168.1' > expected/short_address.out
 printf '%12d %s\n' 1 '%s %I %c||from fe80:0:0:0:202:b3ff:fe1e:8329 x' \
-    1 '%s %I %s %s||from ::1 port 22' 1 '%s %I, %s||to 64:ff9b::1, 12:34:56' \
+    1 '%s %I %s %d||from ::1 port 22' 1 '%s %I, %s||to 64:ff9b::1, 12:34:56' \
     1 '%s %I: %c||from fe80::1: x' > expected/ipv6_letters.out
 printf '%12d %b\n' 1 '%s %s %s||login ok \0303\0251\0303\0251' 1 '%s %s||login ok' > expected/not_ascii.out
 printf '0\nexit=1\n1\n2\nexit=1\n1\n2\nexit=1\n1\n2\nexit=0\n0\n' > expected/read_error.out

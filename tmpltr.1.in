@@ -1,101 +1,165 @@
 .TH TMPLTR 1  "30 December 2026" "tmpltr @VERSION@" "tmpltr @VERSION@"
 .SH NAME
-tmpltr \- High speed log template generator..
+tmpltr \- High speed log template generator
 .SH SYNOPSIS
-.na
 .B tmpltr
-[
-.B \-cghv
-] [
-.B \-d
-.I log\-level
-] [
-.B \-t
-.I filename
-] [
-.B \-w
-.I filename
-]
-filename
+.RB [ \-cgq ]
+.RB [ \-d
+.IR log\-level ]
+.RB [ \-n
+.IR number ]
+.RB [ \-S
+.IR megabytes ]
+.RB [ \-T
+.IR number ]
+.RB [ \-t
+.IR filename ]
+.RB [ \-w
+.IR filename ]
+.I filename ...
+.PP
+.B tmpltr
+.RB [ \-g ]
+.RB [ \-l
+.IR line ]
+.RB [ \-L
+.IR filename ]
+.RB [ \-m
+.IR template ]
+.RB [ \-M
+.IR filename ]
+.I filename ...
+.PP
+.B tmpltr
+.BR \-h | \-v
 
 .SH DESCRIPTION
 .LP
-Log Templater(\fltmpltr\fP) is a high-performance log processor that provides advanced artificial ignorance capabilities with intelligent field type detection.  The tool automatically identifies and templates various field types including integers, floats, hexadecimal values, MAC addresses, IPv4/IPv6 addresses, BASE64 encoded data, syslog dates, and ISO timestamps.  You use the tool to process past log data and store templates that represent normal log line structures.  You then run the tool against current or target logs and all normal patterns are automatically ignored, leaving only anomalous entries for analysis.
+Log Templater(\fBtmpltr\fP) is a high-performance log processor that provides advanced artificial ignorance capabilities with intelligent field type detection.  The tool automatically identifies and templates various field types including integers, floats, hexadecimal values, MAC addresses, IPv4/IPv6 addresses, BASE64 encoded data, syslog dates, and ISO timestamps.  You use the tool to process past log data and store templates that represent normal log line structures.  You then run the tool against current or target logs and all normal patterns are automatically ignored, leaving only anomalous entries for analysis.
 
 .SH OPTIONS
 Command line options are described below.
 .TP 5
-.B \-c
+.BR \-c ", " \-\-cluster
 Enable clustering mode to display template output showing invariant (non-variable) fields alongside variable field templates.  This mode preserves constant portions of log messages while templating variable data.
 .TP
-.B \-d
-Enable debug mode, the higher the \fllog\-level\fP, the more verbose the logging.
+.BR \-d ", " \-\-debug " \fIlog\-level\fP"
+Enable debug mode, the higher the \fIlog\-level\fP, the more verbose the logging.  The range is 0 to 9.  Most messages are only available if the program was built with \-\-enable\-debug.
 .TP
-.B \-g
+.BR \-g ", " \-\-greedy
 Ignore double quotes and use greedy tokenization.  This option treats quoted strings as regular tokens rather than preserving them as literal strings.
 .TP
-.B \-h
+.BR \-h ", " \-\-help
 Display help details.
 .TP
-.B \-q
+.BR \-l ", " \-\-line " \fIline\fP"
+Show the log lines that have the same template as this line.
+.TP
+.BR \-L ", " \-\-linefile " \fIfilename\fP"
+Show the log lines that have the same template as one of the lines in this file.
+.TP
+.BR \-m ", " \-\-match " \fItemplate\fP"
+Show the log lines that match this template.
+.TP
+.BR \-M ", " \-\-matchfile " \fIfilename\fP"
+Show the log lines that match one of the templates in this file.
+.TP
+.BR \-n ", " \-\-cnum " \fInumber\fP"
+Set the cluster depth, from 1 to 10000. The default is 2. This is the number of lines that the \-c option compares for each template. If a value changes only in a subsequent line, the template continues to show the first value.
+.TP
+.BR \-q ", " \-\-quiet
 Do not show the templates.  The \-w option still saves them to its file.
 .TP
-.B \-S
+.BR \-S ", " \-\-max\-memory " \fImegabytes\fP"
 Set the maximum memory for the templates, in MB. The default is 1024, and 0 is no limit. After the limit, the program only counts the lines that have a new template that does not fit, and gives exit status 1.
 .TP
-.B \-t
-Load templates from a file.  Log lines matching these pre-existing templates will be ignored during processing, effectively filtering out known patterns.
+.BR \-t ", " \-\-templates " \fIfilename\fP"
+Load templates from a file.  Log lines matching these pre-existing templates will be ignored during processing, effectively filtering out known patterns.  A line that starts with # is a comment.
 .TP
-.B \-T
+.BR \-T ", " \-\-max\-templates " \fInumber\fP"
 Set the maximum number of templates to collect. The default is 100000, and 0 is no limit. After the limit, the program only counts the lines that have a new template, and gives exit status 1.
 .TP
-.B \-v
+.BR \-v ", " \-\-version
 Show version information.
 .TP
-.B \-w
-Save all discovered templates to a file for later use with the -t option or for analysis of log patterns.
+.BR \-w ", " \-\-write " \fIfilename\fP"
+Save all discovered templates to a file for later use with the \-t option or for analysis of log patterns.  The file also contains the templates that the \-t option loaded, but not the comments.  Use a different file for each of the two options, because this option makes its file empty before the program reads the logs.
 .TP
 .B filename
 One or more files to process, use '\-' to read from stdin.  Multiple files can be specified for batch processing.
+.PP
+You can use \-l, \-L, \-m, and \-M together and more than one time. The program then shows the lines that match one or more of them, and it does not collect templates.
+.PP
+The program does not open symlinks, or files in /etc, /proc, /sys, /dev, and /root.
 
 .SH EXAMPLES
-.TP
-Process a log file using standard templating mode.
-.B tmpltr
-.I file
+Show the templates of a log file, with the rarest ones first:
 .PP
-.TP
-Process a log file using clustering mode to show invariant fields.
-.B tmpltr
-\-c
-.I file
+.RS
+tmpltr file | sort \-n
+.RE
 .PP
-.TP
-Process file and save all unique templates to outfile.
-.B tmpltr
-\-w 
-.I outfile
-.I file
+Show the fields that do not change:
 .PP
-.TP
-Read templates from infile and process file, ignoring templates found in infile.
-.B tmpltr
-\-t
-.I infile
-.I file
+.RS
+tmpltr \-c file
+.RE
 .PP
+Save all templates to outfile:
+.PP
+.RS
+tmpltr \-w outfile file
+.RE
+.PP
+Ignore the templates in infile, and save the templates of infile and the new templates to outfile:
+.PP
+.RS
+tmpltr \-t infile \-w outfile file
+.RE
+.PP
+Show all lines that have the same structure as a sample line:
+.PP
+.RS
+tmpltr \-l 'Failed login from 10.0.0.1' file
+.RE
+
+.SH FIELD TYPES
+.TP 5
+.B %c
+One character
 .TP
-Read templates from infile and process file, ignoring templates found in infile and writing all templates from infile plus newly discovered ones to outfile.
-.br
-.B tmpltr
-\-t
-.I infile
-\-w
-.I outfile
-.I file
+.B %d
+Integer
+.TP
+.B %f
+Floating point number
+.TP
+.B %x
+Hexadecimal value
+.TP
+.B %s
+String
+.TP
+.B %i
+IPv4 address
+.TP
+.B %I
+IPv6 address
+.TP
+.B %m
+MAC address, with letters of the same case
+.TP
+.B %t
+Time, for example 2020\-12\-17 00:14:59
+.TP
+.B %D
+Syslog time at the start of a line, for example Jan 10 00:14:59
+.TP
+.B %b
+BASE64 encoded data
 
 .SH DIAGNOSTICS
-.B \fltmpltr\fP 
+.B \fBtmpltr\fP 
 returns 0 on normal program termination and 1 on error.  Additional diagnostic information is available through the \-d command line switch.
 
 .SH OUTPUT
@@ -113,18 +177,15 @@ error message and continues with the other files. The templates that it shows
 are then not complete. This also applies if the log data has more templates than
 the limit of \-T, or if they use more memory than the limit of \-S.
 .SH SIGNALS
-.TP
-SIGHUP will cause \fltmpltr\fP to quit gracefully.
-.TP
-SIGTERM will cause \fltmpltr\fP to shutdown.
+The program does not catch SIGHUP, SIGINT, or SIGTERM. If one of these stops it, it does not show or save the templates.
 
 .SH COPYRIGHT
 .B tmpltr 
-is Copyright (c) 2012-2025 Ron Dilley.
+is Copyright (c) 2008\-2026 Ron Dilley.
 
 This program is free software; you can redistribute it and/or modify 
 it under the terms of the GNU General Public License as published 
-by the Free Software Foundation; either version 2 of the License, 
+by the Free Software Foundation; either version 3 of the License, 
 or (at your option) any later version.
 
 This program is distributed in the hope that it will be useful, 
@@ -133,9 +194,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License 
-along with this program; if not, write to the Free Software 
-Foundation, Inc., 59 Temple Place, Suite 330, Boston, 
-MA 02111-1307 USA.
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 .SH BUGS
 Please send problems, bugs, questions, desirable enhancements, etc. to:
@@ -144,25 +203,6 @@ tmpltr-workers@uberadmin.com
 Please send source code contributions, etc. to:
 tmpltr-patches@uberadmin.com
 
-Field type detection includes:
-.br
-%d - Integer fields (signed/unsigned)
-.br
-%f - Floating point numbers
-.br
-%x - Hexadecimal values
-.br
-%m - MAC addresses (case consistent)
-.br
-%i - IPv4/IPv6 addresses
-.br
-%b - BASE64 encoded data (with proper validation)
-.br
-%D - Syslog dates (Mmm dd hh:mm:ss format at line start)
-.br
-%t - ISO timestamps
-.br
-%s - Generic string fields
 .PP
 There are no documented bugs at this time.
 .SH AUTHORS

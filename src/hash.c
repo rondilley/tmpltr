@@ -137,6 +137,10 @@ uint32_t fnv1aHash(const char *keyString, int keyLen)
 
 void newHashKey(uint64_t key[2])
 {
+#ifdef _WIN32
+  if (win32Random(key, 2 * sizeof(uint64_t)))
+    return;
+#else
   ssize_t ret;
   int fd;
 
@@ -155,6 +159,7 @@ void newHashKey(uint64_t key[2])
     if (ret == (ssize_t)(2 * sizeof(uint64_t)))
       return;
   }
+#endif
 
   /* not a good key, but better than one that is known */
   key[0] = (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32);

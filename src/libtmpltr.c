@@ -893,6 +893,40 @@ int tmpltr_foreach(tmpltr_t *ctx, tmpltr_template_fn fn, void *user)
   return TMPLTR_OK;
 }
 
+PRIVATE int visitIgnored(const struct hashRec_s *hashRec, void *arg)
+{
+  visit_t *visit = (visit_t *)arg;
+  tmpltr_template_t record;
+
+  if (hashRec->data != NULL)
+    return FALSE;
+
+  record.pattern = hashRec->keyString;
+  record.clustered = NULL;
+  record.sample = NULL;
+  record.count = 0;
+  return visit->fn(&record, visit->user);
+}
+
+int tmpltr_foreach_ignored(tmpltr_t *ctx, tmpltr_template_fn fn, void *user)
+{
+  visit_t visit;
+
+  if (ctx == NULL)
+    return TMPLTR_ERR_INVALID;
+  if (fn == NULL)
+    return tmpltrError(ctx, TMPLTR_ERR_INVALID, "Callback is NULL");
+  if (ctx->templates == NULL)
+    return TMPLTR_OK;
+
+  visit.ctx = ctx;
+  visit.fn = fn;
+  visit.user = user;
+  if (traverseHash(ctx->templates, visitIgnored, &visit) != TRUE)
+    return tmpltrError(ctx, TMPLTR_ERR_CANCELLED, "Cancelled");
+  return TMPLTR_OK;
+}
+
 uint64_t tmpltr_line_count(const tmpltr_t *ctx)
 {
   return ctx ? ctx->lines : 0;

@@ -32,7 +32,11 @@
 
 int openForRead(const struct tmpltr_s *ctx, const char *path)
 {
+#ifdef _WIN32
+  int fd = win32Open(path);
+#else
   int fd = open(path, O_RDONLY | O_NOFOLLOW);
+#endif
 
   /* FreeBSD reports a refused symbolic link as EMLINK */
   if (fd == -1 && (errno == ELOOP || errno == EMLINK))

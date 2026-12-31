@@ -59,6 +59,9 @@
 /src/*.log
 /src/*.trs
 
+# CMake build directory for Windows
+/build/
+
 # Built binary
 /src/tmpltr
 /src/check_libtmpltr

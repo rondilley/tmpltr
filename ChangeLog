@@ -141,3 +141,10 @@
 	* Lines of more than 64 KB are not split, the limit is now 16 MB
 	* Templates have no limit of 8191 characters or 4095 fields
 	* Added a limit for the memory of the templates (-S, tmpltr_set_max_memory), 1 GB is the default
+	* Added a native Windows build of the library with CMake, for Visual Studio and MinGW-w64
+	* Added a graphical program for Windows, see docs/GUI.md
+	* Updated the man page, README and NEWS: all options, field types, -w with -t, build steps
+	* -w now also saves the templates that -t loaded
+	* Added tmpltr_foreach_ignored() to the library
+	* Integers with two or more digits are now %d and not %s (or %b). Saved templates with integers must be made again
+	* A field that only starts with a digit is no longer %d before a ":" or "-"

@@ -151,7 +151,8 @@ TMPLTR_API int tmpltr_match_line_file(tmpltr_t *ctx, const char *path);
    a TMPLTR_LINE_ value, or a TMPLTR_ERR_ value which is always negative. The
    line does not need a line ending. A NUL in the log data does not end the
    line, it is changed to the control character 0x01. In a file, a line of more
-   than 16 MB is processed as two or more lines. */
+   than 16 MB is processed as two or more lines. In a native Windows program,
+   all paths are UTF-8 and the file descriptor must be in binary mode. */
 TMPLTR_API int tmpltr_process_line(tmpltr_t *ctx, const char *line, size_t len);
 TMPLTR_API int tmpltr_process_file(tmpltr_t *ctx, const char *path);
 TMPLTR_API int tmpltr_process_fd(tmpltr_t *ctx, int fd);
@@ -159,6 +160,9 @@ TMPLTR_API int tmpltr_process_fd(tmpltr_t *ctx, int fd);
 /* results. tmpltr_foreach() returns TMPLTR_ERR_CANCELLED if fn stopped it. The
    order of the templates is not specified. */
 TMPLTR_API int tmpltr_foreach(tmpltr_t *ctx, tmpltr_template_fn fn, void *user);
+/* the same for the templates to ignore. They have only a pattern: count is 0, and
+   clustered and sample are NULL. */
+TMPLTR_API int tmpltr_foreach_ignored(tmpltr_t *ctx, tmpltr_template_fn fn, void *user);
 TMPLTR_API uint64_t tmpltr_line_count(const tmpltr_t *ctx);
 TMPLTR_API uint64_t tmpltr_match_count(const tmpltr_t *ctx);
 TMPLTR_API uint64_t tmpltr_template_count(const tmpltr_t *ctx);

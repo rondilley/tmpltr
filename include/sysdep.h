@@ -29,11 +29,15 @@
 #include <stdarg.h>
 #include <errno.h>
 
+#ifdef _WIN32
+# include "win32.h"
+#else
 #ifndef MINGW
 #include <pwd.h>
 #endif
 
 #include <grp.h>
+#endif
 #ifndef _GNU_SOURCE
 # define _GNU_SOURCE
 #endif

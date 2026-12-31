@@ -543,6 +543,19 @@ run_test "bad_empty_number" \
     "$TMPLTR -d '' data/basic.log > /dev/null 2>&1; echo exit=\$?" \
     "expected/bad_empty_number.out"
 
+# The file of -w must also have the templates from -t, each one time, and the
+# screen only the new ones
+saved_with_loaded() {
+    local known="$TEST_OUTPUT_DIR/known.txt" all="$TEST_OUTPUT_DIR/all.txt"
+    printf '%s\n' '# comment' '' '%s %d' '%s [%s]' > "$known"
+    printf 'load 55\nFailed login from 10.0.0.1\n' | $TMPLTR -t "$known" -w "$all" -
+    LC_ALL=C sort "$all"
+    # also if there is no new template, and if the two files are the same
+    printf 'load 55\n' | $TMPLTR -q -t "$known" -w "$known" -
+    LC_ALL=C sort "$known"
+}
+run_test "saved_with_loaded" saved_with_loaded "expected/saved_with_loaded.out"
+
 # The file of -w must keep its contents if a different option is not good
 run_test "bad_option_keeps_file" \
     "echo old > $TEST_OUTPUT_DIR/keep.txt; $TMPLTR -w $TEST_OUTPUT_DIR/keep.txt -Z data/basic.log > /dev/null 2>&1; echo exit=\$?; cat $TEST_OUTPUT_DIR/keep.txt" \

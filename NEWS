@@ -81,3 +81,28 @@ Version 1.0.5 (July 24, 2025):
 * Security enhancements prevent buffer overflow vulnerabilities
 * Added static analysis support with cppcheck, scan-build, and splint
 * Maintains full backward compatibility with existing functionality
+
+Version 1.0.7 (August 20, 2025):
+
+* Fixed a performance problem in cluster mode
+* Changed the default cluster depth from 1 to 2
+* Fixed the detection of BASE64, HEX, MAC and syslog date fields
+* Added a test suite
+
+Version 1.0.8 (December 30, 2026):
+
+* Ported to FreeBSD 15.2
+* Added support for CR+LF, CR and mixed line endings
+* Fixed the options that find lines (-l, -L, -m, -M)
+
+Version 1.0.9 (December 30, 2026):
+
+* Added the library libtmpltr, with interfaces for C and Python
+* Added a GUI for Windows 11
+* Added limits for the number of templates (-T) and their memory (-S)
+* Control characters in log data are shown as \xNN
+* Lines of up to 16 MB stay complete
+* All integers are now %d. Before, those with two or more digits were %s.
+  Make your saved template files again.
+* The -w file also has the templates that -t loaded
+* Files that cannot be read and unknown options give exit code 1

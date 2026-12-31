@@ -183,12 +183,21 @@ static void test_nul(void)
   tmpltr_free(ctx);
 }
 
+static int only_pattern(const tmpltr_template_t *record, void *user)
+{
+  CHECK(strcmp(record->pattern, "%s %d") == 0 && record->count == 0);
+  CHECK(record->clustered == NULL && record->sample == NULL);
+  (*(int *)user)++;
+  return 0;
+}
+
 static void test_lists(void)
 {
   tmpltr_t *ctx = tmpltr_new();
   char match[256] = "";
-  int stops = 0;
+  int stops = 0, ignored = 0;
 
+  CHECK(tmpltr_foreach_ignored(ctx, only_pattern, &ignored) == TMPLTR_OK && ignored == 0);
   CHECK(tmpltr_ignore_template(ctx, "%s %d") == TMPLTR_OK);
   CHECK(tmpltr_ignore_template(ctx, "%s %d") == TMPLTR_OK);
   CHECK(LINE(ctx, "started 5") == TMPLTR_LINE_IGNORED);
@@ -196,6 +205,9 @@ static void test_lists(void)
   CHECK(LINE(ctx, "hello world") == TMPLTR_LINE_NEW);
   CHECK(tmpltr_template_count(ctx) == 2);
   CHECK(tmpltr_foreach(ctx, stop, &stops) == TMPLTR_ERR_CANCELLED && stops == 1);
+  CHECK(tmpltr_foreach_ignored(ctx, only_pattern, &ignored) == TMPLTR_OK && ignored == 1);
+  CHECK(tmpltr_foreach_ignored(ctx, stop, &stops) == TMPLTR_ERR_CANCELLED && stops == 2);
+  CHECK(tmpltr_foreach_ignored(ctx, NULL, NULL) == TMPLTR_ERR_INVALID);
   tmpltr_free(ctx);
 
   ctx = tmpltr_new();
@@ -233,7 +245,7 @@ static void test_mixed_case(void)
   char type = 0;
 
   CHECK(tmpltr_parse_line(ctx, line, strlen(line)) == 6);
-  CHECK(strcmp(tmpltr_parsed_template(ctx), "%c %s:%s %s %i = %s") == 0);
+  CHECK(strcmp(tmpltr_parsed_template(ctx), "%c %s:%d %s %i = %s") == 0);
 
   /* fields must not share storage */
   first = tmpltr_parsed_field(ctx, 1, NULL);
@@ -446,7 +458,7 @@ static void test_long_fields(void)
       CHECK(tmpltr_foreach(ctx, collect, &seen) == TMPLTR_OK);
       CHECK(seen.records == 2 && seen.lines == 3);
       CHECK(tmpltr_parse_line(ctx, line, strlen(line)) == 4);
-      CHECK(strcmp(tmpltr_parsed_template(ctx), "%s %s %s %i") == 0);
+      CHECK(strcmp(tmpltr_parsed_template(ctx), j ? "%s %s %s %i" : "%s %d %s %i") == 0);
       CHECK(strlen(tmpltr_parsed_field(ctx, 1, &type)) == (size_t)size);
       CHECK(strcmp(tmpltr_parsed_field(ctx, 3, &type), "10.0.0.1") == 0);
       tmpltr_free(ctx);

@@ -1,0 +1,113 @@
+#include <winres.h>
+#include "resource.h"
+#include "version.h"
+
+IDI_APP ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+
+IDR_MENU MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "&Open logs...\tCtrl+O", IDM_OPEN
+    MENUITEM "&Add logs...\tCtrl+Shift+O", IDM_ADD
+    MENUITEM SEPARATOR
+    MENUITEM "&Load ignore list...\tCtrl+L", IDM_LOAD_IGNORE
+    MENUITEM "&Save ignore list\tCtrl+S", IDM_SAVE_IGNORE
+    MENUITEM "Save ignore list &as...\tCtrl+Shift+S", IDM_SAVE_IGNORE_AS
+    MENUITEM SEPARATOR
+    MENUITEM "&Export the templates shown...\tCtrl+E", IDM_EXPORT
+    MENUITEM SEPARATOR
+    MENUITEM "E&xit\tAlt+F4", IDM_EXIT
+  END
+  POPUP "&Analysis"
+  BEGIN
+    MENUITEM "&Run\tF5", IDM_RUN
+    MENUITEM "&Stop\tEsc", IDM_STOP
+    MENUITEM SEPARATOR
+    MENUITEM "&Cluster: show fields that do not change", IDM_CLUSTER
+    MENUITEM "&Greedy: ignore quotes", IDM_GREEDY
+    MENUITEM SEPARATOR
+    MENUITEM "S&ettings...", IDM_SETTINGS
+  END
+  POPUP "&Templates"
+  BEGIN
+    MENUITEM "Show &matching lines\tEnter", IDM_SHOW_LINES
+    MENUITEM "&Copy\tCtrl+C", IDM_COPY
+    MENUITEM "&Select all\tCtrl+A", IDM_SELECT_ALL
+    MENUITEM SEPARATOR
+    MENUITEM "&Ignore\tDelete", IDM_IGNORE
+    MENUITEM "&Undo ignore\tCtrl+Z", IDM_UNDO_IGNORE
+    MENUITEM "C&lear ignore list", IDM_CLEAR_IGNORE
+    MENUITEM SEPARATOR
+    MENUITEM "&Filter\tCtrl+F", IDM_FIND
+  END
+  POPUP "&Help"
+  BEGIN
+    MENUITEM "&Field types\tF1", IDM_FIELDS
+    MENUITEM "&About tmpltr", IDM_ABOUT
+  END
+END
+
+IDR_KEYS ACCELERATORS
+BEGIN
+  "O", IDM_OPEN, VIRTKEY, CONTROL
+  "O", IDM_ADD, VIRTKEY, CONTROL, SHIFT
+  "L", IDM_LOAD_IGNORE, VIRTKEY, CONTROL
+  "S", IDM_SAVE_IGNORE, VIRTKEY, CONTROL
+  "S", IDM_SAVE_IGNORE_AS, VIRTKEY, CONTROL, SHIFT
+  "E", IDM_EXPORT, VIRTKEY, CONTROL
+  "F", IDM_FIND, VIRTKEY, CONTROL
+  VK_F5, IDM_RUN, VIRTKEY
+  VK_F1, IDM_FIELDS, VIRTKEY
+END
+
+IDR_LIST_KEYS ACCELERATORS
+BEGIN
+  VK_RETURN, IDM_SHOW_LINES, VIRTKEY
+  VK_DELETE, IDM_IGNORE, VIRTKEY
+  "C", IDM_COPY, VIRTKEY, CONTROL
+  "A", IDM_SELECT_ALL, VIRTKEY, CONTROL
+  "Z", IDM_UNDO_IGNORE, VIRTKEY, CONTROL
+END
+
+IDD_SETTINGS DIALOGEX 0, 0, 230, 116
+STYLE DS_SETFONT | DS_FIXEDSYS | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Settings"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+  LTEXT "Cluster &depth (1 to 10000):", -1, 8, 12, 140, 9
+  EDITTEXT IDC_DEPTH, 152, 9, 70, 14, ES_NUMBER | ES_AUTOHSCROLL
+  LTEXT "Most &templates (0 is no limit):", -1, 8, 32, 140, 9
+  EDITTEXT IDC_MAX_TEMPLATES, 152, 29, 70, 14, ES_NUMBER | ES_AUTOHSCROLL
+  LTEXT "Most &memory for templates in MB (0 is no limit):", -1, 8, 48, 140, 18
+  EDITTEXT IDC_MAX_MEMORY, 152, 49, 70, 14, ES_NUMBER | ES_AUTOHSCROLL
+  LTEXT "New settings apply at the next run.", -1, 8, 74, 214, 9
+  DEFPUSHBUTTON "OK", IDOK, 116, 95, 50, 14
+  PUSHBUTTON "Cancel", IDCANCEL, 172, 95, 50, 14
+END
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Log Templater"
+      VALUE "FileVersion", VERSION
+      VALUE "InternalName", "tmpltr-gui"
+      VALUE "LegalCopyright", "Copyright (c) 2008-2026, Ron Dilley"
+      VALUE "OriginalFilename", "tmpltr-gui.exe"
+      VALUE "ProductName", "tmpltr"
+      VALUE "ProductVersion", VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

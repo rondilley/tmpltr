@@ -71,6 +71,30 @@ static const char *parse(tmpltr_t *ctx, const char *line, size_t len, int comple
   return tmpltr_parsed_template(ctx);
 }
 
+/* a field is an integer if it has only digits. Text in quotes is a string. */
+static void check_integers(const tmpltr_t *ctx, const char *line)
+{
+  const char *field;
+  size_t len, digits;
+  unsigned int i;
+  char type;
+
+  if (strchr(line, '"') != NULL)
+    return;
+  for (i = 0; (field = tmpltr_parsed_field(ctx, i, &type)) != NULL; i++)
+  {
+    len = strlen(field);
+    digits = strspn(field, "0123456789");
+    /* "55." and "55:" are an integer and a separator */
+    if (type == 'd' ? digits != len
+                    : digits > 0 && (digits == len || (digits + 1 == len && strchr(".:-", field[digits]))))
+    {
+      fprintf(stderr, "FAIL: [%s] in [%s] has the type %c\n", field, line, type);
+      failures++;
+    }
+  }
+}
+
 /* dates that stop in all places, the bytes before that are not read again */
 static const struct
 {
@@ -89,12 +113,12 @@ static const struct
   {"Jan 256.1 x", "%s %f %c"},
   {"Jan 1 00:00:00 x", "%s %d %s %c"},
   {"Jan  1 x", "%s  %d %c"},
-  {"Jan 12 1.2.3.4", "%s %s %i"},
-  {"Jan 12 12.2.3.4", "%s %s %i"},
-  {"Jan 12 12:x", "%s %s %s"},
+  {"Jan 12 1.2.3.4", "%s %d %i"},
+  {"Jan 12 12.2.3.4", "%s %d %i"},
+  {"Jan 12 12:x", "%s %d %s"},
   {"Jan 12 12:34:56:78:9a:bc", "%D:%s"},
-  {"Jan 12 12:34:5a:78:9a:bc x", "%s %s %m %c"},
-  {"Jan 12 12:34 x", "%s %s %s %c"},
+  {"Jan 12 12:34:5a:78:9a:bc x", "%s %d %m %c"},
+  {"Jan 12 12:34 x", "%s %d %s %c"},
   {"2020-12-14 00:14:59.912 x", "%t %c"},
   {"2020-12-14 00:14:59 x", "%t %c"},
   {"2020-12-14 00:14:599 x", "%s %c"},
@@ -111,36 +135,59 @@ static const struct
   {"FE80::1 from fe80::202:b3ff:fe1e:8329%eth0", "%I %s %I%s"},
   {"from fe80::1: error", "%s %I: %s"},
   {"from 2001:db8:0:0:1:2:3:4: error", "%s %I: %s"},
-  {"net fe80::/10 and [2001:db8::1]:443", "%s %I%s %s [%I]:%s"},
-  {"a:: fe80:::1 fe80:1 fe80::12345", "%x:: %x:::%d %x:%d %x::%s"},
+  {"net fe80::/10 and [2001:db8::1]:443", "%s %I%s %s [%I]:%d"},
+  {"a:: fe80:::1 fe80:1 fe80::12345", "%x:: %x:::%d %x:%d %x::%d"},
   {"dead: x", "%x: %c"},
   {"Dead: x", "%x: %c"},
   {"Feb8::1 x", "%I %c"},
   {"Febx::1 x", "%x::%d %c"},
   {"face::draw x", "%x::%s %c"},
   {"::1", "%I"},
-  {"from ::1 port 22", "%s %I %s %s"},
-  {"from ::1: x [::1]:22 (::1) src=::1 ::1.", "%s %I: %c [%I]:%s (%I) %s=%I %I."},
+  {"from ::1 port 22", "%s %I %s %d"},
+  {"from ::1: x [::1]:22 (::1) src=::1 ::1.", "%s %I: %c [%I]:%d (%I) %s=%I %I."},
   {"64:ff9b::1", "%I"},
   {"to 64:ff9b::1: x 64:ff9b::/96 ::/0", "%s %I: %c %I%s %I%s"},
   {"64:ff9b::192.0.2.33 ::ffff:10.0.0.1, 2001:db8::10.0.0.1. ::1.2", "%I %I, %I. ::%f"},
   {"1:2:3:4:5:6:7:8 1:2:3:4:5:6:1.2.3.4 1::8 1:a:22::333:4 x", "%I %I %I %I %c"},
   {"64::1 641::1 6:f::1 aB:Cd::1 x", "%I %I %I %I %c"},
-  {"std::add x::1 ::xyz :: :80 :::80 add::foo", "%s::%s %c::%d ::%s :: :%s :::%s %x::%s"},
+  {"std::add x::1 ::xyz :: :80 :::80 add::foo", "%s::%s %c::%d ::%s :: :%d :::%d %x::%s"},
   {"12:34:56 1:2:3 12:34 x 1:2", "%s %d:%d:%d %s %c %d:%d"},
   {"1::2::3 x", "%d::%d::%d %c"},
-  {"1G:4::f35:47 en::d x", "%s:%x:%s %s %c"},
-  {"Jan 12 12:34::1 x", "%s %s %I %c"},
+  {"1G:4::f35:47 en::d x", "%s:%x:%d %s %c"},
+  {"Jan 12 12:34::1 x", "%s %d %I %c"},
   {"x f1:dc:d2:74:d8:e4:5:0 y", "%c %I %c"},
   {"x 11:22:33:44:55:66:10.0.0.1 y", "%c %I %c"},
   {"x 11:22:33:44:55:66: y 11:22:33:44:55:66:7 y", "%c %m: %c %m:%d %c"},
   {"x 11:22:33:44:55:66:77:88:99 y", "%c %m:%s %c"},
-  {"::12345 x", "::%s %c"},
-  {"3T00::31:48", "%s:%s"},
-  {"9999 a999 a999 a999 a999 a999 a999 a999", "%s %s %s %s %s %s %s %s"},
+  {"::12345 x", "::%d %c"},
+  {"3T00::31:48", "%s:%d"},
+  {"9999 a999 a999 a999 a999 a999 a999 a999", "%d %s %s %s %s %s %s %s"},
   {"login ok \320\277\321\200\320\270 x", "%s %s %s %c"},
   {"\303\251 caf\303\251 1\303\251 1000.5\302\265s", "%s %s %s %s"},
   {"AAAAAAAAAAAAAAAA\303\251 x", "%s %c"},
+  /* integers, also with a separator that can start a MAC address, an IPv6
+     address, a date or a fraction */
+  {"v 55 1234 12345 -55 x", "%c %d %d %d -%d %c"},
+  {"v 1234567890123456 12345678901234567890", "%c %d %d"},
+  {"v 1234567890123456= x", "%c %d= %c"},
+  {"v 55, 55; 55=1234=12345= [1234] (55)", "%c %d, %d; %d=%d=%d= [%d] (%d)"},
+  {"v 5: 55: 123: 1234: 12345: x", "%c %d: %d: %d: %d: %d: %c"},
+  {"v 55- 123- 1234- 12345- a long text x", "%c %d- %d- %d- %d- %x %s %s %c"},
+  {"v 5. 55. 256. 1234. x", "%c %d. %d. %d. %d. %c"},
+  {"exit 55.", "%s %d."},
+  {"exit 1234.", "%s %d."},
+  {"exit 55:", "%s %d:"},
+  {"exit 1234:", "%s %d:"},
+  {"Jan 12: x", "%s %d: %c"},
+  {"Jan 12 12: x", "%s %d %d: %c"},
+  {"2020-12-14 12: x", "%s %d: %c"},
+  {"v 1.5 1234.5 x", "%c %f %f %c"},
+  /* these only start with an integer */
+  {"v 55:x 1234:x 55a 1234a 12345a 12345/6 55+ x", "%c %s %s %s %s %s %s %s %c"},
+  {"v 1a2: 1fe80: 12345a- x", "%c %s: %s: %s- %c"},
+  {"v 55..77 1.2.3 12:34 1234:5678 55\303\251 x", "%c %s %s %s %s %s %c"},
+  {"v 123456789012a 12345678901234567a 12345678901234567890abcd x", "%c %s %s %b %c"},
+  {"a 12345678901234== 1234567890123456789+ x", "%x %b %b %c"},
 };
 
 int main(void)
@@ -148,7 +195,7 @@ int main(void)
   static const char *const parts[] = {
     "Jan", "Feb ", "May  ", " ", "1", "12", " 00:14:59", ":", "-", ".", "2020-12-14", "2020-", "=",
     "\"", "aa:", "aB", "10.0.0.1", "fe80:", "*", "/", "+", "@", "\\", "%", "x", "\t", "\r", "\303\251", "::", "fe80::1", "dead", "64:ff9b", "::1",
-    "SGVsbG8gV29ybGQh", ",", "0", "999"
+    "SGVsbG8gV29ybGQh", ",", "0", "999", "1234", "55:", "1234567890123456"
   };
   static char line[MAX_LINE];
   tmpltr_t *ctx = tmpltr_new();
@@ -184,8 +231,10 @@ int main(void)
       memcpy(line + len, part, strlen(part));
       len += strlen(part);
     }
+    line[len] = '\0';
     tmpltr_set_greedy(ctx, (int)(count & 1));
     parse(ctx, line, len, 1);
+    check_integers(ctx, line);
   }
 
   /* longer than all limits of the parser */

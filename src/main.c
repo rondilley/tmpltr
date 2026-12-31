@@ -315,6 +315,15 @@ PRIVATE int show_progress(uint64_t lines, uint64_t bytes __attribute__((unused))
   return FALSE;
 }
 
+/* the file of -w also gets the templates from -t, so that it has all of them */
+PRIVATE int save_ignored(const tmpltr_template_t *record, void *user __attribute__((unused)))
+{
+  /* from an empty line in the file of -t */
+  if (record->pattern[0] != '\0')
+    fprintf(config->outFile_st, "%s\n", record->pattern);
+  return FALSE;
+}
+
 PRIVATE int show_template(const tmpltr_template_t *record, void *user __attribute__((unused)))
 {
   const char *pattern;
@@ -625,6 +634,8 @@ int main(int argc, char *argv[])
   }
   else
   {
+    if (config->outFile_st != NULL)
+      tmpltr_foreach_ignored(ctx, save_ignored, NULL);
     /* print the templates we have found */
     if (!config->no_output || config->outFile_st != NULL)
       tmpltr_foreach(ctx, show_template, NULL);
