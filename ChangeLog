@@ -143,6 +143,8 @@
 	* Added a limit for the memory of the templates (-S, tmpltr_set_max_memory), 1 GB is the default
 	* Added a native Windows build of the library with CMake, for Visual Studio and MinGW-w64
 	* Added a graphical program for Windows, see docs/GUI.md
+	* Added a graphical program for Linux with GTK 4 and libadwaita (configure --enable-gui)
+	* "make check" also runs the tests of gui/core
 	* Updated the man page, README and NEWS: all options, field types, -w with -t, build steps
 	* -w now also saves the templates that -t loaded
 	* Added tmpltr_foreach_ignored() to the library

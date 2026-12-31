@@ -6,32 +6,30 @@ You can find the latest information on tmpltr [here](http://www.uberadmin.com/Pr
 
 ## What is Templater (tmpltr)?
 
-Templater is a small and fast log processor that provides
-simple artificial ignorance capabilities.  You use the tool
-to process past log data and store templates that represent
-normal log line structures.  You then run the tool against
-current or target logs and all normal patterns are automatically
-ignored.
+Templater is a small and fast log processor that does simple
+artificial ignorance.  First, you use the tool to process your log history
+and keep templates that show the structure of the usual log lines.  Then
+you run the tool on new logs, and it automatically ignores all of the
+usual patterns.
 
-The parser is fast and capable of processing millions of
-lines per minute.  For web and firewall logs, it averages
-**37M** lines per minute on a 3GHz x86 machine running *NIX.
+The parser is fast.  It can process millions of lines in one minute.  For
+web and firewall logs, the average is **37M** lines each minute on a 3GHz
+x86 machine with *NIX.
 
-The template strategy was originally proposed by a friend
-of mine in 2003 who later built a tool called never before
-seen (NBS*) which also provides artificial ignorance for
-arbitrary text data as well as text structures.
+A friend of mine proposed the template strategy in 2003.  This
+friend subsequently built the tool "Never Before Seen" (NBS).  It does
+artificial ignorance for all text data and for text structures.
 
 [Marcus Ranum's NBS](http://www.ranum.com/security/computer_security/code/nbs.tar "Never Before Seen")
 
 ## Why use it?
 
-I built this tool to solve a log analysis problem that I have
-suffered through while responding to many security breaches.
-Invariably, I need to find a needle in a haystack of log data.
+I built this tool because of a problem that I had many times.  During
+the response to a security breach, I had to find a needle in a haystack of
+log data.
 
-If you need to find a pattern that has not occurred previously,
-then this is the tool for you.
+If you must find a pattern that did not occur before, then this is the
+tool for you.
 
 ## Build
 
@@ -46,6 +44,9 @@ make check
 make install
 ```
 
+On Linux, `configure` also includes the GUI if it finds GTK 4 and
+libadwaita.  See [docs/GUI.md](docs/GUI.md).
+
 On Windows, CMake makes the GUI and the library, but not the
 `tmpltr` command.  See [docs/GUI.md](docs/GUI.md).  You can make
 the command with MSYS2 and the first three steps above, but
@@ -53,17 +54,16 @@ the command with MSYS2 and the first three steps above, but
 
 ## Implementation
 
-Templater has a simple command lines interface.  In it's
-simplest form, pass a text file as an argument and the output
-will be list of counts and unique templates with the first
-full log line separated by a '||'.
+Templater has a simple command line interface.  Give it a text file as
+an argument.  The output is a list of the unique templates, with the number
+of lines for each one.  After each template, the output shows '||' and the
+first full log line that has this template.
 
-Including the first full log line with each unique template
-allows for quick recognition of the log lines that map to
-the unique template.
+The first full log line helps you to quickly identify the log lines
+that agree with the template.
 
-To get a list of all the options, you can execute the
-command with the -h or --help switch.
+To see a list of all the options, run the command with the -h or
+--help switch.
 
 ```
 tmpltr v1.0.9 [Dec 30 2026 - 18:55:31]
@@ -88,24 +88,24 @@ syntax: tmpltr [options] filename [filename ...]
 ```
 
 The output shows control characters, and bytes that are not
-UTF-8, as \xNN. The '-w' file has the original bytes. Lines
-that match (-m, -M, -l, -L) also have the original bytes if
-you send them to a file or to a different program.
+UTF-8, as \xNN. The '-w' file has the bytes from the log. The
+lines that -m, -M, -l, and -L find are different.  If you send them to a
+file or to a different program, they also have the bytes from the log.
 
-If the log data has more templates than the '-T' limit, or
-they use more memory than the '-S' limit, the program shows
-how many lines are not in the result and gives exit code 1.
+The '-T' switch sets the maximum number of templates, and the '-S' switch
+sets the maximum memory for them.  If the log data goes above
+one of the two limits, the program shows how many lines are not in the
+result.  The exit code is then 1.
 
-The debug option is most useful when the tool is compiled
-with the --enable-debug switch.
+The debug option is most useful if you compile the tool with the
+--enable-debug switch.
 
-A typical run of tmpltr is to pass the target log file as an
-argument and send the output through 'sort -n' to produce
-the following sorted list of unique templates and their
-frequency of occurrence from least to most prevalent.
+Usually, you give tmpltr a log file as an argument and send the output
+through 'sort -n'.  The result is a list of the unique templates and the
+number of lines for each one.  The smallest numbers are at the top.
 
-I normally go through the list in this order to speed up
-catching the anonymous patterns.
+I usually read the list in this sequence, because I find the unusual
+patterns faster.
 
 ```
 % tmpltr /var/log/syslog | sort -n
@@ -333,16 +333,16 @@ catching the anonymous patterns.
 
 ### BASE64 Field Detection
 
-Tmpltr automatically detects and templates BASE64-encoded data, preventing template explosion from unique encoded payloads:
+Tmpltr automatically finds BASE64 data and replaces it with a field.  Without this function, each unique payload makes a new template:
 
 ```
 $ echo "PacketData:3KYyaJoq1Haglac3CABFAAAo1B5AACgGqh3BLv8zCgoKKNrCIPsgujelNIOzJVAQchAtagAAAAAAAAAADg==" | ./tmpltr -
            1 %s:%b||PacketData:3KYyaJoq1Haglac3CABFAAAo1B5AACgGqh3BLv8zCgoKKNrCIPsgujelNIOzJVAQchAtagAAAAAAAAAADg==
 ```
 
-This prevents millions of unique BASE64 strings from creating separate templates, instead recognizing the pattern `%s:%b` for all `FieldName:BASE64Data` combinations.
+Thus millions of unique BASE64 strings do not make millions of templates.  All `FieldName:BASE64Data` combinations have the pattern `%s:%b`.
 
-If the standard templating mode is obscuring too much information, you can switch to clustering mode (-c).  This reduces the parsing speed, but allows the templates to retain all of the non-variable strings.  I normally strip off the trailing example line when running in this mode just to keep the line length more manageable.  Below is an example of the same log processed with the clustering (-c) parsing option.
+If the usual templates hide too much information, use the clustering mode (-c).  This mode decreases the speed of the parser, but the templates keep all of the strings that do not change.  In this mode, I usually remove the example line at the end to make the lines shorter.  This is an example with the same log and the clustering mode:
 
 ```
 % tmpltr -c /var/log/syslog | sort -n
@@ -540,12 +540,11 @@ tmpltr compares, and the default is 2.  If a value changes only
 in a subsequent line, the template continues to show the first value.
 Increase the depth to compare more lines.
 
-You can use the same syntax but also store copies of all
-of the unique templates by using the '-w {fname}' switch.
-When you do this, the file references with the switch is
-over written with a list of the templates, one on each line.
+To also save all of the unique templates to a file, add the
+'-w {fname}' switch.  The switch replaces the contents of the file with
+the templates, one on each line.
 
-The currently supported field types are as follows:
+These are the field types:
 
 | placeholder | meaning |
 | -----------:| ------- |
@@ -564,19 +563,19 @@ The currently supported field types are as follows:
 A value with other characters, such as 0x1f or 10ms, is a string.
 
 Before version 1.0.9, an integer with two or more digits was %s.
-Template files from those versions do not match lines that have
+Template files from those versions do not agree with lines that have
 such integers.  Make these files again.  Do the same for templates
 that you use with the '-m' and '-M' switches.
 
-The template file can be used with the '-t {fname}' switch
-to provide artificial ignorance capabilities.
+Use the template file with the '-t {fname}' switch to ignore the known
+patterns.
 
 ```
 % tmpltr -w ignore.templates /var/log/syslog | sort -n
 ```
 
-After the above run of the tool, a file named ignore.templates
-is created in the current directory as shown below:
+This command makes a file with the name ignore.templates in the current
+directory:
 
 ```sh
 $ cat ignore.templates
@@ -681,18 +680,17 @@ $ cat ignore.templates
 %D %s %s: %s:   %s %s: %d:%d:%s
 ```
 
-You can now pass this file back into tmpltr and all
-log lines that match an existing template pattern will
-be ignored.  This is the real utility of the tool.  Using
-this technique, you can train tmpltr to ignore all log
-patterns that have been seen before and only show log
-templates for new patterns.
+You can then give this file to tmpltr.  It ignores all log lines that
+agree with a template in the file.  This is the primary function of the
+tool.  With this method, tmpltr learns to ignore all known patterns and
+shows only the templates for new patterns.
 
-This is how I use to tool during incident response.  I
-push all the log data that I have for the period of my
-choice before the detected event into tmpltr and save
-the pattern file, then run tmpltr against the log data for
-the period around when the detected event happened.
+I use the tool during an incident response in these steps:
+
+1. I select a period before the event, and give tmpltr all the log data
+   that I have for this period.
+2. I save the template file.
+3. I run tmpltr with this file on the log data for the time of the event.
 
 ```
 $ ./tmpltr -t ignore.templates /var/log/system.log
@@ -701,9 +699,9 @@ $ ./tmpltr -t ignore.templates /var/log/system.log
 A couple of things to note about the '-w' and '-t' switches:
 
 If you use the two switches together, the '-w' file contains the
-templates from the '-t' file and also the new templates.  In this
-way, your most recent file always contains all of the templates.
-The screen shows only the new templates.
+templates from the '-t' file and also the new templates.  Thus your most
+recent file always contains all of the templates.  The screen shows only
+the new templates.
 
 ```
 % tmpltr -t ignore.templates -w all.templates /var/log/syslog
@@ -740,15 +738,15 @@ collect templates when it finds lines.
 
 ## Quotes
 
-By default, the tool assumes that anything inside of a pair
-of double quotes is a single string.  This is really helpful
-when processing log lines where unstructured data is included
-bounded by double quotes.  The user agent strings in Apache
-web logs is a good example of this.  There are times though
-when it is really nice to be able to tokenize the data between
-those double quotes.  You can use the greedy (-g) switch to
-ignore the double quotes and everything between them will be
-parsed the same was as all other patterns in the line.
+By default, tmpltr reads all text between two quotation marks (") as one
+string.  This helps when log lines contain text without a structure
+between quotation marks.  The user agent strings in Apache web logs are a
+good example.
+
+Sometimes it is better to divide the text between the quotation marks into
+fields.  To do this, use the greedy (-g) switch.  Then tmpltr ignores the
+quotation marks and reads the text between them the same as all other text
+in the line.
 
 ## Library
 
@@ -758,24 +756,19 @@ with an interface for C and for Python.  See
 
 ## GUI
 
-There is a GUI for Windows 11.  See [docs/GUI.md](docs/GUI.md).
+There is a GUI for Linux and for Windows 11.  See [docs/GUI.md](docs/GUI.md).
 
 ## Security Implications
 
-Assume that there are errors in the tmpltr source that
-would allow a specially crafted logs to allow an attacker
-to exploit tmpltr to gain access to the computer that it is
-running on!!!  Don't trust this software and install and use
-it at your own risk.
+**Think of tmpltr as software that has errors.**  An attacker can possibly
+make special log data that uses such an error to get access to your computer.
+Do not trust this software.  If you install and use it, you accept this risk.
 
 ## Bugs
 
-I am not a programmer by any stretch of the imagination.  I
-have attempted to remove the obvious bugs and other
-programmer related errors but please keep in mind the first
-sentence.  If you find an issue with code, please send me
-an e-mail with details and I will be happy to look into
-it.
+I am not a professional programmer.  I removed the errors that I
+found, but there are possibly more.  If you find a problem in the code,
+please send me an e-mail that describes it.  I will examine it.
 
 Ron Dilley
 ron.dilley@uberadmin.com

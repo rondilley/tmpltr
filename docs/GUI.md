@@ -1,9 +1,55 @@
-# tmpltr for Windows
+# The GUI of tmpltr
 
-`tmpltr-gui.exe` is the GUI of tmpltr for Windows 11. It uses the same
+`tmpltr-gui` is the GUI of tmpltr for Linux and for Windows 11. It uses the same
 library as the `tmpltr` command, and it gives the same templates.
 
-## Build
+## Build on Linux
+
+You must have GTK 4 and a minimum of libadwaita 1.5, with their development files.
+Use the command for your system:
+
+```
+sudo apt install libgtk-4-dev libadwaita-1-dev pkg-config
+sudo dnf install gtk4-devel libadwaita-devel pkgconf
+```
+
+Then build tmpltr:
+
+```
+./bootstrap
+./configure --enable-gui
+make
+make check
+sudo make install
+```
+
+The result is `gui/tmpltr-gui`. You can start it from this directory before the
+installation. The installation also adds tmpltr to the applications menu.
+
+Without `--enable-gui`, `configure` includes the GUI only if it finds libadwaita.
+Use `--disable-gui` to build only the command and the library.
+
+You can also give the log files on the command line:
+
+```
+tmpltr-gui /var/log/syslog /var/log/auth.log
+```
+
+### Problems
+
+- If `configure` shows `GUI (tmpltr-gui) : no`, the development files are not
+  installed, or libadwaita is older than version 1.5. The libraries alone are not
+  sufficient. After you install the packages, run `./configure` again.
+- If you connect with SSH and there is no display, install the `xvfb` package. This
+  command makes sure that the program starts:
+
+```
+timeout 10 xvfb-run -a ./gui/tmpltr-gui tests/data/basic.log
+```
+
+Exit code 124 is correct. It shows that the program operated until the time limit.
+
+## Build on Windows
 
 You must have Visual Studio with the C++ tools. Open "x64 Native Tools Command
 Prompt for VS", go to the project directory, and type these commands:
@@ -45,11 +91,15 @@ can use the same file.
 | Undo an ignore step | Push Ctrl+Z in the list |
 | Stop the work | Push Esc |
 | Save the list | Push Ctrl+E |
+| Close the program on Linux | Push Ctrl+Q |
 | See the field types | Push F1 |
 
 You can save the list as text, as templates, or as CSV. The program saves only
-the templates that the list shows. The status bar shows a message if a limit
-removed lines from the result.
+the templates that the list shows. On Linux, Ctrl+E saves text, and the window
+menu has the other types. If the file name ends in `.csv`, the file is always
+CSV.
+
+The status bar shows a message if a limit removed lines from the result.
 
 ## Limits
 
@@ -59,7 +109,9 @@ removed lines from the result.
   of it below the list.
 - The program does not open a file through a symlink.
 - The program does not keep the settings after you close it.
-- The program does not have a dark mode.
+- On Windows, the program does not have a dark mode. On Linux, it uses the mode
+  of the desktop.
+- On Linux, the program opens only regular files, not pipes or devices.
 
 ## Log data that is not safe
 
@@ -74,7 +126,8 @@ use as a formula.
 |---|---|
 | `gui/core` | Jobs, filter, sequence, ignore list, and export. This code has no windows and no threads. |
 | `gui/win32` | The windows and the worker thread for Windows |
+| `gui/linux` | The windows and the worker thread for Linux, with GTK 4 and libadwaita |
 
-The programs for Linux and macOS will use `gui/core` without changes. Each one
-must have only its own windows and its own worker thread. The test program
+The two programs use the same `gui/core`. A program for macOS can use it without
+changes. Each program has only its own windows and its own worker thread. The test program
 `check_model` does the tests of `gui/core`.

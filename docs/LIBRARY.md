@@ -22,6 +22,7 @@ The install step copies these files:
 - The header file `libtmpltr.h`
 - The file `libtmpltr.pc` for pkg-config
 - The `tmpltr` command
+- The `tmpltr-gui` program, if `configure` found GTK 4 and libadwaita. See [GUI.md](GUI.md).
 
 On Linux, run `ldconfig` after you install the library.
 

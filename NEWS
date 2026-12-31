@@ -98,7 +98,7 @@ Version 1.0.8 (December 30, 2026):
 Version 1.0.9 (December 30, 2026):
 
 * Added the library libtmpltr, with interfaces for C and Python
-* Added a GUI for Windows 11
+* Added a GUI for Windows 11 and for Linux
 * Added limits for the number of templates (-T) and their memory (-S)
 * Control characters in log data are shown as \xNN
 * Lines of up to 16 MB stay complete

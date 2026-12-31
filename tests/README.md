@@ -22,6 +22,13 @@ make generate   # Generate test data and expected outputs
 make verbose    # Run with verbose output
 ```
 
+`make check` is a different command. It does the tests of the library, the parser, and
+`gui/core`. These tests do not open a window, and GTK is not necessary.
+
+The files in `expected/` are only on your computer, because `.gitignore` has the
+pattern `*.out`. If they are not there, or if a new version of tmpltr changed the
+output, run `make test-generate`. First examine the differences that `make test` shows.
+
 On Windows, CMake builds the tests for the GUI and the library:
 ```
 cmake -G Ninja -B build

@@ -59,12 +59,24 @@
 /src/*.log
 /src/*.trs
 
+/gui/.deps/
+/gui/.libs/
+/gui/Makefile
+/gui/Makefile.in
+/gui/*.log
+/gui/*.trs
+/gui/*/.deps/
+/gui/*/.dirstamp
+/gui/*/.libs/
+
 # CMake build directory for Windows
 /build/
 
 # Built binary
 /src/tmpltr
 /src/check_libtmpltr
+/gui/tmpltr-gui
+/gui/check_model
 
 # Python
 __pycache__/

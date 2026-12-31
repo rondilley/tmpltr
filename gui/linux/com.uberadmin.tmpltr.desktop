@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=tmpltr
+GenericName=Log Templater
+Comment=Find new patterns in log files
+Exec=tmpltr-gui %F
+Icon=com.uberadmin.tmpltr
+Terminal=false
+Categories=System;Monitor;
+MimeType=text/x-log;text/plain;
+Keywords=log;template;pattern;anomaly;
+StartupNotify=true

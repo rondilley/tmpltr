@@ -158,6 +158,36 @@ LIB_CFLAGS=""
 TMPLTR_CHECK_FLAG([LIB_CFLAGS], [-fvisibility=hidden])
 AC_SUBST([LIB_CFLAGS])
 
+dnl ############# Graphical program
+
+dnl This does not use PKG_CHECK_MODULES, because then ./bootstrap would fail on a
+dnl system without pkg-config
+GUI_MODULES="libadwaita-1 >= 1.5"
+GUI="auto"
+AC_ARG_ENABLE(gui,
+    [  --enable-gui            Build tmpltr-gui, needs GTK 4 and libadwaita (default: if they are installed)],
+    [GUI="$enableval"])
+AC_ARG_VAR([PKG_CONFIG], [path to pkg-config])
+AC_PATH_TOOL([PKG_CONFIG], [pkg-config])
+if test "$GUI" != "no"; then
+    AC_MSG_CHECKING([for $GUI_MODULES])
+    if test -n "$PKG_CONFIG" && $PKG_CONFIG --exists "$GUI_MODULES" 2>/dev/null; then
+        GUI_CFLAGS=`$PKG_CONFIG --cflags "$GUI_MODULES"`
+        GUI_LIBS=`$PKG_CONFIG --libs "$GUI_MODULES"`
+        GUI="yes"
+        AC_MSG_RESULT([yes])
+    else
+        AC_MSG_RESULT([no])
+        if test "$GUI" = "yes"; then
+            AC_MSG_ERROR([--enable-gui needs pkg-config and the development files of $GUI_MODULES])
+        fi
+        GUI="no"
+    fi
+fi
+AC_SUBST([GUI_CFLAGS])
+AC_SUBST([GUI_LIBS])
+AM_CONDITIONAL([BUILD_GUI], [test "$GUI" = "yes"])
+
 dnl ############# System Dependencies
 
 AC_MSG_CHECKING([for special system dependencies])
@@ -320,7 +350,7 @@ AC_TYPE_UINT8_T
 
 AC_CONFIG_HEADERS(include/config.h)
 AC_PROG_INSTALL
-AC_CONFIG_FILES([Makefile src/Makefile tmpltr.1 libtmpltr.pc])
+AC_CONFIG_FILES([Makefile src/Makefile gui/Makefile tmpltr.1 libtmpltr.pc])
 AC_OUTPUT
 
 BINDIR=`eval echo ${bindir}`; BINDIR=`eval echo ${BINDIR}`;
@@ -343,5 +373,6 @@ echo "Show mem debugging    : ${SHOW_MEM_DEBUG}"
 echo "Security hardening    : ${HARDENING}"
 echo "Static analysis       : ${STATIC_ANALYSIS}"
 echo "Profiling (gprof)     : ${GPROF}"
+echo "GUI (tmpltr-gui)      : ${GUI}"
 echo "-----------------------------------------------"
 echo ""

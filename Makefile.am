@@ -1,5 +1,5 @@
 AUTOMAKE_OPTIONS = 1.9 gnu no-dependencies
-SUBDIRS = src
+SUBDIRS = src gui
 man_MANS = tmpltr.1 
 ACLOCAL_AMFLAGS = -I m4
 pkgconfigdir = $(libdir)/pkgconfig
@@ -7,9 +7,6 @@ pkgconfig_DATA = libtmpltr.pc
 EXTRA_DIST = \
   m4/version.m4 ChangeLog README.md docs/LIBRARY.md \
   include/win32.h src/win32.c CMakeLists.txt docs/GUI.md \
-  gui/core/model.c gui/core/model.h gui/core/check_model.c \
-  gui/win32/main.c gui/win32/resource.h gui/win32/version.h.in \
-  gui/win32/app.rc gui/win32/app.manifest gui/win32/app.ico \
   python/pyproject.toml python/tmpltr.py python/test_tmpltr.py
 
 # Functional tests for the command line tool. "make check" tests the library.
