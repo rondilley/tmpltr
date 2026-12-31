@@ -45,7 +45,8 @@ make install
 ```
 
 On Linux, `configure` also includes the GUI if it finds GTK 4 and
-libadwaita.  See [docs/GUI.md](docs/GUI.md).
+libadwaita.  On macOS, it includes the GUI if it finds Xcode or its
+command line tools.  See [docs/GUI.md](docs/GUI.md).
 
 On Windows, CMake makes the GUI and the library, but not the
 `tmpltr` command.  See [docs/GUI.md](docs/GUI.md).  You can make
@@ -756,7 +757,17 @@ with an interface for C and for Python.  See
 
 ## GUI
 
-There is a GUI for Linux and for Windows 11.  See [docs/GUI.md](docs/GUI.md).
+There is a GUI for Linux, for macOS, and for Windows 11.  It shows the
+templates in a list, finds the lines of a template, and makes the list of
+templates to ignore.  The '-t' switch can use the same list.
+
+| System | Program |
+|---|---|
+| Linux | `tmpltr-gui` |
+| macOS | `tmpltr.app` |
+| Windows 11 | `tmpltr-gui.exe` |
+
+[docs/GUI.md](docs/GUI.md) tells how to build and use it.
 
 ## Security Implications
 

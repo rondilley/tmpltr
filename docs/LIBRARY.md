@@ -22,7 +22,8 @@ The install step copies these files:
 - The header file `libtmpltr.h`
 - The file `libtmpltr.pc` for pkg-config
 - The `tmpltr` command
-- The `tmpltr-gui` program, if `configure` found GTK 4 and libadwaita. See [GUI.md](GUI.md).
+- The `tmpltr-gui` program, if `configure` found GTK 4 and libadwaita. On
+  macOS, this is `tmpltr.app`. See [GUI.md](GUI.md).
 
 On Linux, run `ldconfig` after you install the library.
 
@@ -123,6 +124,13 @@ To run the Python tests from the build directory on Linux:
 ```
 cd python
 TMPLTR_LIBRARY=../src/.libs/libtmpltr.so python3 -m unittest
+```
+
+On macOS, the name of the library file is different:
+
+```
+cd python
+TMPLTR_LIBRARY=../src/.libs/libtmpltr.dylib python3 -m unittest
 ```
 
 ## Use the library in a GUI

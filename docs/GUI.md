@@ -1,7 +1,8 @@
 # The GUI of tmpltr
 
-`tmpltr-gui` is the GUI of tmpltr for Linux and for Windows 11. It uses the same
-library as the `tmpltr` command, and it gives the same templates.
+`tmpltr-gui` is the GUI of tmpltr for Linux and for Windows 11. On macOS, the GUI is
+the application `tmpltr.app`. They use the same library as the `tmpltr` command, and
+they give the same templates.
 
 ## Build on Linux
 
@@ -49,6 +50,72 @@ timeout 10 xvfb-run -a ./gui/tmpltr-gui tests/data/basic.log
 
 Exit code 124 is correct. It shows that the program operated until the time limit.
 
+## Build on macOS
+
+You must have macOS 11 or a newer version, and Xcode or its command line tools. You
+must also have autoconf, automake, and libtool. GTK is not necessary. For example,
+with Homebrew:
+
+```
+xcode-select --install
+brew install autoconf automake libtool
+```
+
+Then build tmpltr:
+
+```
+./bootstrap
+./configure
+make
+make check
+sudo make install
+```
+
+The result is `gui/tmpltr.app`. To start it before the installation:
+
+```
+open gui/tmpltr.app
+```
+
+The installation copies it to `/Applications`. If you use `--prefix`, it goes to the
+`Applications` directory below the prefix. To use a different directory, give
+`APPSDIR` to `configure`:
+
+```
+./configure APPSDIR="$HOME/Applications"
+```
+
+`configure` includes the GUI if it finds AppKit. Use `--disable-gui` to build only the
+command and the library.
+
+You can open log files from the Finder with "Open With", or drop them on the Dock
+icon. You can also use the command line:
+
+```
+open -a tmpltr /var/log/system.log
+```
+
+If the program is open, this command uses its window. To start one more program with
+its own window, run the file in the application:
+
+```
+/Applications/tmpltr.app/Contents/MacOS/tmpltr-gui system.log &
+```
+
+The signature of the program is only for your computer. Thus macOS can refuse to
+start the program on a different computer. The default build is also only for the
+processor of your computer. To give the program to other persons, you must sign it
+with a Developer ID from Apple.
+
+### Problems on macOS
+
+- If `configure` shows `GUI (tmpltr-gui) : no`, it did not find AppKit. Run
+  `xcode-select --install`, and then run `./configure` again.
+- If `./bootstrap` does not find `autoreconf`, install autoconf, automake, and
+  libtool.
+- If the program cannot read a log file, examine the permissions of the file. Only
+  an administrator can read some of the files in `/var/log`.
+
 ## Build on Windows
 
 You must have Visual Studio with the C++ tools. Open "x64 Native Tools Command
@@ -75,6 +142,8 @@ warning on a different computer.
    to the ignore list.
 4. Push Ctrl+S to save the ignore list.
 
+On macOS, push Command, not Ctrl, for all the keys in this document.
+
 The next time, load the ignore list before you open the logs. Then the program
 shows only the templates that are new. The `-t` option of the `tmpltr` command
 can use the same file.
@@ -91,11 +160,13 @@ can use the same file.
 | Undo an ignore step | Push Ctrl+Z in the list |
 | Stop the work | Push Esc |
 | Save the list | Push Ctrl+E |
-| Close the program on Linux | Push Ctrl+Q |
+| Start the work again | Push F5, or Command+R on macOS |
+| Close the program on Linux and macOS | Push Ctrl+Q |
+| Change the settings on macOS | Push Command+, |
 | See the field types | Push F1 |
 
 You can save the list as text, as templates, or as CSV. The program saves only
-the templates that the list shows. On Linux, Ctrl+E saves text, and the window
+the templates that the list shows. On Linux and macOS, Ctrl+E saves text, and the
 menu has the other types. If the file name ends in `.csv`, the file is always
 CSV.
 
@@ -109,9 +180,13 @@ The status bar shows a message if a limit removed lines from the result.
   of it below the list.
 - The program does not open a file through a symlink.
 - The program does not keep the settings after you close it.
-- On Windows, the program does not have a dark mode. On Linux, it uses the mode
-  of the desktop.
-- On Linux, the program opens only regular files, not pipes or devices.
+- On Windows, the program does not have a dark mode. On Linux and macOS, it uses the
+  mode of the desktop.
+- On Linux and macOS, the program opens only regular files, not pipes or devices.
+- On macOS, the program does not open an alias from the Finder. Select the original
+  file.
+- On macOS, the program has only one window. If you open files from the Finder during the
+  work, the program opens them after the work.
 
 ## Log data that is not safe
 
@@ -127,7 +202,7 @@ use as a formula.
 | `gui/core` | Jobs, filter, sequence, ignore list, and export. This code has no windows and no threads. |
 | `gui/win32` | The windows and the worker thread for Windows |
 | `gui/linux` | The windows and the worker thread for Linux, with GTK 4 and libadwaita |
+| `gui/macos` | The windows and the worker thread for macOS, with AppKit |
 
-The two programs use the same `gui/core`. A program for macOS can use it without
-changes. Each program has only its own windows and its own worker thread. The test program
-`check_model` does the tests of `gui/core`.
+The three programs use the same `gui/core`. Each program has only its own windows and
+its own worker thread. The test program `check_model` does the tests of `gui/core`.

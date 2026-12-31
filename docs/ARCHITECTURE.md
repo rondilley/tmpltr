@@ -3,7 +3,7 @@
 ## Overview
 
 This document describes the architecture of tmpltr: a C library (`libtmpltr`), a CLI tool, a GUI for
-Linux and Windows, and a Python module. [LIBRARY.md](LIBRARY.md) tells how to use the library.
+Linux, macOS, and Windows, and a Python module. [LIBRARY.md](LIBRARY.md) tells how to use the library.
 
 ---
 
@@ -19,9 +19,11 @@ graph TD
         A3[Other C programs]
         A4[gui/linux/main.c<br/>GTK 4 and libadwaita<br/>windows, worker thread]
         A5[gui/win32/main.c<br/>Windows<br/>windows, worker thread]
+        A7[gui/macos/main.m<br/>macOS, AppKit<br/>windows, worker thread]
         A6[gui/core/model.c<br/>jobs, filter, ignore list, export]
         A4 --> A6
         A5 --> A6
+        A7 --> A6
     end
 
     subgraph API["include/libtmpltr.h - public interface"]
@@ -164,6 +166,7 @@ graph LR
 | `include/common.h` | 140 | Shared definitions, Config_t | The two |
 | `gui/core/model.c` | 634 | Work of the GUI, without windows and threads | NO, GUI only |
 | `gui/linux/main.c` | 1979 | GUI for Linux | NO, GUI only |
+| `gui/macos/main.m` | 1937 | GUI for macOS | NO, GUI only |
 | `gui/win32/main.c` | 1902 | GUI for Windows | NO, GUI only |
 | `src/check_libtmpltr.c` | 619 | Tests of the library (`make check`) | NO, test only |
 | `src/check_parser.c` | 251 | Tests of the parser (`make check`) | NO, test only |
@@ -171,7 +174,7 @@ graph LR
 
 ### GUI
 
-The two GUIs use only the public functions of the library. `gui/core` does the work
+The three GUIs use only the public functions of the library. `gui/core` does the work
 and has no windows, no threads, and no global variables. Each GUI adds its windows and
 one worker thread. [GUI.md](GUI.md) tells how to build and use them.
 
@@ -195,7 +198,8 @@ sequenceDiagram
 - All log data and file names go through `safeText()` before the toolkit gets them. The Linux
   GUI does not use markup for this text.
 - The autotools build makes the Linux GUI if `configure` finds libadwaita 1.5 or a
-  subsequent version. CMake makes the Windows GUI.
+  subsequent version. On macOS, it makes `tmpltr.app` if `configure` finds AppKit. CMake makes
+  the Windows GUI.
 
 ### Current Data Flow
 

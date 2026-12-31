@@ -11,6 +11,8 @@ AM_INIT_AUTOMAKE
 
 dnl Checks for programs
 AC_PROG_CC
+dnl only for the GUI on macOS, but automake must always know it
+AC_PROG_OBJC
 AM_PROG_AR
 LT_INIT
 
@@ -125,10 +127,12 @@ dnl ############# Optimization flags
 dnl TMPLTR_CHECK_FLAG(VARIABLE, FLAG)
 dnl Append FLAG to VARIABLE if the toolchain can compile and link with it.
 dnl -Werror is needed because clang only warns about some gcc-specific flags.
+dnl The flags before it are also there: clang on macOS refuses -ffat-lto-objects,
+dnl but only together with -flto.
 AC_DEFUN([TMPLTR_CHECK_FLAG], [
     AC_MSG_CHECKING([whether $CC accepts $2])
     tmpltr_save_CFLAGS="${CFLAGS}"
-    CFLAGS="${CFLAGS} -Werror $2"
+    CFLAGS="${CFLAGS} -Werror ${$1} $2"
     AC_LINK_IFELSE([AC_LANG_SOURCE([[int main(void) { return 0; }]])],
         [AC_MSG_RESULT([yes])
          $1="${$1} $2"],
@@ -164,11 +168,33 @@ dnl This does not use PKG_CHECK_MODULES, because then ./bootstrap would fail on 
 dnl system without pkg-config
 GUI_MODULES="libadwaita-1 >= 1.5"
 GUI="auto"
+MACOS_GUI="no"
 AC_ARG_ENABLE(gui,
-    [  --enable-gui            Build tmpltr-gui, needs GTK 4 and libadwaita (default: if they are installed)],
+    [  --enable-gui            Build the GUI, needs GTK 4 and libadwaita, or Xcode on macOS (default: if they are installed)],
     [GUI="$enableval"])
 AC_ARG_VAR([PKG_CONFIG], [path to pkg-config])
 AC_PATH_TOOL([PKG_CONFIG], [pkg-config])
+case "$host_os" in
+    darwin*)
+        dnl The GUI for macOS is tmpltr.app. It uses AppKit, not GTK.
+        if test "$GUI" != "no"; then
+            AC_MSG_CHECKING([for AppKit])
+            tmpltr_save_LIBS="${LIBS}"
+            LIBS="${LIBS} -framework Cocoa"
+            AC_LANG_PUSH([Objective C])
+            AC_LINK_IFELSE([AC_LANG_PROGRAM([[#import <Cocoa/Cocoa.h>]],
+                                            [[@autoreleasepool { [NSSearchToolbarItem class]; }]])],
+                [MACOS_GUI="yes"])
+            AC_LANG_POP([Objective C])
+            LIBS="${tmpltr_save_LIBS}"
+            AC_MSG_RESULT([$MACOS_GUI])
+            if test "$GUI" = "yes" && test "$MACOS_GUI" = "no"; then
+                AC_MSG_ERROR([--enable-gui needs Xcode or its command line tools, with the SDK of macOS 11 or later])
+            fi
+        fi
+        GUI="no"
+        ;;
+esac
 if test "$GUI" != "no"; then
     AC_MSG_CHECKING([for $GUI_MODULES])
     if test -n "$PKG_CONFIG" && $PKG_CONFIG --exists "$GUI_MODULES" 2>/dev/null; then
@@ -187,6 +213,17 @@ fi
 AC_SUBST([GUI_CFLAGS])
 AC_SUBST([GUI_LIBS])
 AM_CONDITIONAL([BUILD_GUI], [test "$GUI" = "yes"])
+AM_CONDITIONAL([BUILD_MACOS_GUI], [test "$MACOS_GUI" = "yes"])
+
+dnl macOS finds programs in /Applications and in ~/Applications
+AC_ARG_VAR([APPSDIR], [directory for tmpltr.app on macOS (default: /Applications, or PREFIX/Applications with --prefix)])
+if test -z "$APPSDIR"; then
+    if test "$prefix" = "NONE" || test "$prefix" = "/usr/local"; then
+        APPSDIR="/Applications"
+    else
+        APPSDIR="${prefix}/Applications"
+    fi
+fi
 
 dnl ############# System Dependencies
 
@@ -350,7 +387,7 @@ AC_TYPE_UINT8_T
 
 AC_CONFIG_HEADERS(include/config.h)
 AC_PROG_INSTALL
-AC_CONFIG_FILES([Makefile src/Makefile gui/Makefile tmpltr.1 libtmpltr.pc])
+AC_CONFIG_FILES([Makefile src/Makefile gui/Makefile gui/macos/Info.plist tmpltr.1 libtmpltr.pc])
 AC_OUTPUT
 
 BINDIR=`eval echo ${bindir}`; BINDIR=`eval echo ${BINDIR}`;
@@ -373,6 +410,10 @@ echo "Show mem debugging    : ${SHOW_MEM_DEBUG}"
 echo "Security hardening    : ${HARDENING}"
 echo "Static analysis       : ${STATIC_ANALYSIS}"
 echo "Profiling (gprof)     : ${GPROF}"
-echo "GUI (tmpltr-gui)      : ${GUI}"
+if test "$MACOS_GUI" = "yes"; then
+    echo "GUI (tmpltr.app)      : yes, in ${APPSDIR}"
+else
+    echo "GUI (tmpltr-gui)      : ${GUI}"
+fi
 echo "-----------------------------------------------"
 echo ""

@@ -76,6 +76,8 @@
 /src/tmpltr
 /src/check_libtmpltr
 /gui/tmpltr-gui
+/gui/tmpltr-mac
+/gui/macos/Info.plist
 /gui/check_model
 
 # Python

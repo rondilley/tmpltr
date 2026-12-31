@@ -92,6 +92,9 @@ You can use \-l, \-L, \-m, and \-M together and more than one time. The program 
 .PP
 The program does not open symlinks, or files in /etc, /proc, /sys, /dev, and /root.
 
+.SH GRAPHICAL PROGRAM
+There is also a graphical program. On Linux, its name is \fBtmpltr\-gui\fP. On macOS, it is the application \fBtmpltr.app\fP. It is installed only if it was a part of the build. The \-t option can use the ignore lists that it saves. The file docs/GUI.md in the source gives the instructions.
+
 .SH EXAMPLES
 Show the templates of a log file, with the rarest ones first:
 .PP

@@ -23,7 +23,8 @@ make verbose    # Run with verbose output
 ```
 
 `make check` is a different command. It does the tests of the library, the parser, and
-`gui/core`. These tests do not open a window, and GTK is not necessary.
+`gui/core`. These tests do not open a window, and GTK or AppKit is not
+necessary. There are no automatic tests for the windows of the GUI.
 
 The files in `expected/` are only on your computer, because `.gitignore` has the
 pattern `*.out`. If they are not there, or if a new version of tmpltr changed the
@@ -205,6 +206,11 @@ make test || exit 1  # Exits with error code on failure
    ```bash
    make test-generate
    ```
+
+### Failures on macOS
+Two tests of `make test` fail on macOS. The cause is the test script, not tmpltr:
+- `memory_limit`: macOS does not have the memory limit of `ulimit -v`
+- `complete_lines`: `uniq -c` on macOS writes a different number of spaces
 
 ### Performance Test Failures
 - Performance tests can be unsuccessful on slow systems
